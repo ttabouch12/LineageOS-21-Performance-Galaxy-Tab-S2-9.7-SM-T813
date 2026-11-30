@@ -1,0 +1,11 @@
+qemu.hw.mainkeys=1
+# JIT profile saving (ROM lacks it -> bg-dexopt speed-profile had no profiles)
+dalvik.vm.usejitprofiles=true
+# v10b: roomier ART heap = fewer GC pauses (old values 512k/8m/0.75 = 2017 3GB-phone profile)
+dalvik.vm.heaptargetutilization=0.6
+dalvik.vm.heapminfree=4m
+dalvik.vm.heapmaxfree=16m
+# v10d: USAP pool (pre-forked app processes) -> faster cold starts (YouTube -9%)
+persist.device_config.runtime_native.usap_pool_enabled=true
+# v10d: lmkd kills the heaviest eligible app first (frees more per kill)
+ro.lmk.kill_heaviest_task=true

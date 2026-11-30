@@ -1,0 +1,6 @@
+id=t813tune
+name=T813 Tune
+version=v10
+versionCode=10
+author=you+claude
+description=v10: memd (free RAM for TikTok/YT/Chrome), cached procs 8, JIT profiles prop; v9: kernel input boost + adreno idler, screen-off floors, freq-based GPU floors, AOT daemon, AOT daemon, AOT apps, zram 2G, sched_boost, CPU/GPU floors, launch+touch boost, WiFi low-latency + big-core RX, TCP westwood, no on-screen nav

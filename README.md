@@ -8,6 +8,10 @@ and a Magisk module that learns which apps you use and keeps them fast.
 **ROM:** LineageOS 21 (Android 14) unofficial, built from [@retiredtab](https://github.com/retiredtab)'s device trees + the changes in `rom/`
 **Kernel:** Linux 3.10.108 from [@syphyr](https://github.com/syphyr)'s `android_kernel_samsung_msm8976` + the patches in `kernel/patches/`
 
+> **⚠️ Current recommendation: the legacy setup (v0.10-legacy).** The rebuilt ROM in v1.0 has a video-decoder issue found in
+> daily use. Until that is fixed, the recommended install is retiredtab's original LineageOS 21 build + kernel b15 +
+> Magisk module v10 — see [Legacy setup](#legacy-setup-v010-legacy) below.
+
 ## What improved (vs. the untouched unofficial LineageOS 21)
 
 - **ART JIT works.** On the stock build every app process ran with *zero* JIT code: anything not precompiled ran in the
@@ -41,7 +45,20 @@ and a Magisk module that learns which apps you use and keeps them fast.
 6. Build fixes for A14 on this tree: Wi-Fi HAL Soong wiring (`rom/wififix.sh`), non-normalized RFS symlink paths that break
    `system.img` packaging (`rom/rfsfix.sh`), and an OTA packaging hang when building as root with debugfs mounted (`rom/dbgfix.sh`).
 
-## Install
+## Legacy setup (v0.10-legacy)
+
+The configuration used before the ROM rebuild, and currently the recommended one:
+
+1. TWRP → Wipe System, Data, Cache, Dalvik.
+2. Install retiredtab's **`lineage-21.0-20261005-UNOFFICIAL-gts210vewifi.zip`** (from his SourceForge / XDA thread; not redistributed here).
+3. Install Image → **`boot_legacy_b15_magisk.img`** → Boot (kernel b15: memfd backport, OC A53 1.57 / A72 1.96 / GPU 720 MHz, Magisk pre-patched).
+4. Boot, install the Magisk app, then module **`t813tune-v10.zip`** (source in `magisk/t813tune-v10/`) and reboot.
+
+Module v10: memory daemon (frees RAM when TikTok/YouTube/Chrome come to front), AOT `speed` daemon, ART heap tuning,
+USAP pool, lmkd thresholds, CPU/GPU floors with launch + touch boost, zram 2 GB, Wi-Fi/TCP tuning, Galaxy S23 identity for TikTok.
+On this ROM ART's JIT stays off (its memfd gate needs kernel ≥ 3.17); everything relies on ahead-of-time compilation.
+
+## Install (v1.0 rebuilt ROM)
 
 You need TWRP. **Back up first** (TWRP backup of System + Boot, and your APKs: `tools/flash/apkbackup.ps1`).
 
