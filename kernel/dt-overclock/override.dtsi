@@ -1,0 +1,160 @@
+&clock_cpu {
+	qcom,speed0-bin-v0-c0 = <0x00 0x00 0x17d78400 0x01 0x2932e000 0x02 0x3010b000 0x03 0x3ca75800 0x04 0x46f41000 0x05 0x4dd1e000 0x06 0x5265c000 0x07 0x538ab800 0x08 0x5dd77000 0x09>;
+};
+/ {
+	soc {
+		qcom,msm-cpufreq {
+			qcom,cpufreq-table-0 = <0x61a80 0xa8c00 0xc4e00 0xf8700 0x122a00 0x13ec00 0x151800 0x156300 0x180600>;
+		};
+	};
+};
+&pm8004_s2 {
+	regulator-max-microvolt = <0x12b128>;
+};
+&pm8950_s5 {
+	regulator-max-microvolt = <0x12b128>;
+};
+&apc0_vreg_corner {
+	qcom,cpr-corner-frequency-map = <0x01 0x17d78400 0x02 0x2932e000 0x03 0x3010b000 0x04 0x3ca75800 0x05 0x46f41000 0x06 0x4dd1e000 0x07 0x5265c000 0x08 0x538ab800 0x09 0x5dd77000>;
+	qcom,cpr-quotient-adjustment = <0x7d 0x7d 0x16f>;
+	qcom,cpr-speed-bin-max-corners = <0x00 0x00 0x02 0x04 0x09>;
+	qcom,cpr-voltage-ceiling = <0xe7ef0 0x100590 0x12b128>;
+	qcom,cpr-voltage-floor-override = <0xffffffff 0xffffffff 0xc2178 0xc2178 0xcbdb8 0xd0bd8 0xe6b68 0xe6b68 0xf1b30 0xf1b30 0x118c30>;
+};
+
+/* ---- v5: A72 1958.4 MHz (SD653 speed) ---- */
+&clock_cpu {
+	qcom,speed0-bin-v0-c1 = <0x0 0x00 0x17d78400 0x01 0x34a49000 0x02 0x46f41000 0x03 0x5265c000 0x04 0x60216000 0x05 0x68242800 0x06 0x6b931000 0x07 0x74bad000 0x08>;
+};
+/ {
+	soc {
+		qcom,msm-cpufreq {
+			qcom,cpufreq-table-4 = <0x61a80 0xd7a00 0xe5b00 0xf3c00 0x101d00 0x10fe00 0x122a00 0x130b00 0x13ec00 0x151800 0x189c00 0x1aa900 0x1b8a00 0x1de200>;
+		};
+	};
+};
+&apc1_vreg_corner {
+	regulator-max-microvolt = <8>;
+	qcom,cpr-corner-map = <1 1 2 2 3 3 3 3>;
+	qcom,vdd-mx-corner-map = <0x80 0x80 0xc0 0x100 0x180 0x180 0x180 0x180>;
+	qcom,cpr-corner-frequency-map = <0x01 0x17d78400 0x02 0x34a49000 0x03 0x46f41000 0x04 0x5265c000 0x05 0x60216000 0x06 0x68242800 0x07 0x6b931000 0x08 0x74bad000>;
+	qcom,cpr-speed-bin-max-corners = <0 0 2 4 8>;
+	qcom,cpr-voltage-ceiling = <950000 1050000 1225000>;
+	qcom,cpr-quotient-adjustment = <0x7d 0x7d 0x18f>;
+	qcom,cpr-voltage-floor-override = <0xffffffff 0xffffffff 790000 790000 820000 850000 940000 990000 990000 1150000>;
+};
+
+/* ---- v6: GPU 720 MHz (gpll6/1.5), corner 9 quotients x1.2, ceiling 1225mV ---- */
+&pm8004_s5 {
+	regulator-max-microvolt = <1225000>;
+};
+&clock_gcc_gfx {
+	qcom,gfxfreq-corner = <0 0>, <133333333 1>, <200000000 2>, <266666667 3>, <300000000 4>, <366670000 5>,
+		<432000000 6>, <480000000 7>, <550000000 8>, <720000000 9>;
+};
+&gfx_vreg_corner {
+	qcom,cpr-voltage-ceiling = <810000 865000 900000 950000 1010000 1050000 1110000 1165000 1225000>;
+	qcom,cpr-voltage-floor = <755000 755000 755000 795000 835000 855000 920000 945000 1000000>;
+	qcom,cpr-init-voltage-adjustment =
+		<0 0 (-35000) 0 (60000) 0 (60000) 0 (120000)>,
+		<0 0 (-35000) 0 (60000) 0 (60000) 0 (120000)>;
+	qcom,cpr-target-quotients =
+		<376 368 483 453 149 173 78 100>,
+		<562 536 675 627 264 303 163 199>,
+		<631 606 744 699 315 356 205 245>,
+		<780 752 902 854 412 459 283 330>,
+		<892 858 1014 960 498 544 357 407>,
+		<1010 971 1138 1080 579 626 428 479>,
+		<1074 1028 1198 1135 635 675 483 531>,
+		<1213 1157 1342 1268 736 771 574 619>,
+		<1591 1507 1746 1640 970 1022 754 818>,
+		<413 401 520 486 173 200 96 121>,
+		<575 547 688 638 272 312 169 206>,
+		<644 617 757 710 323 365 211 252>,
+		<755 730 877 832 396 441 271 316>,
+		<829 803 951 905 458 499 327 372>,
+		<960 927 1088 1036 547 590 404 451>,
+		<1011 973 1135 1080 595 630 453 496>,
+		<1188 1135 1317 1246 720 753 562 605>,
+		<1561 1481 1716 1614 950 1001 739 802>;
+};
+&msm_gpu {
+	qcom,gpu-speed-config@0 {
+		qcom,initial-pwrlevel = <6>;
+		qcom,gpu-pwrlevels {
+			/delete-node/ qcom,gpu-pwrlevel@0;
+			/delete-node/ qcom,gpu-pwrlevel@1;
+			/delete-node/ qcom,gpu-pwrlevel@2;
+			/delete-node/ qcom,gpu-pwrlevel@3;
+			/delete-node/ qcom,gpu-pwrlevel@4;
+			/delete-node/ qcom,gpu-pwrlevel@5;
+			/delete-node/ qcom,gpu-pwrlevel@6;
+			qcom,gpu-pwrlevel@0 {
+				reg = <0>;
+				qcom,gpu-freq = <720000000>;
+				qcom,bus-freq = <10>;
+				qcom,bus-min = <10>;
+				qcom,bus-max = <10>;
+			};
+			qcom,gpu-pwrlevel@1 {
+				reg = <1>;
+				qcom,gpu-freq = <600000000>;
+				qcom,bus-freq = <9>;
+				qcom,bus-min = <9>;
+				qcom,bus-max = <10>;
+			};
+			qcom,gpu-pwrlevel@2 {
+				reg = <2>;
+				qcom,gpu-freq = <550000000>;
+				qcom,bus-freq = <9>;
+				qcom,bus-min = <9>;
+				qcom,bus-max = <10>;
+			};
+			qcom,gpu-pwrlevel@3 {
+				reg = <3>;
+				qcom,gpu-freq = <480000000>;
+				qcom,bus-freq = <8>;
+				qcom,bus-min = <7>;
+				qcom,bus-max = <9>;
+			};
+			qcom,gpu-pwrlevel@4 {
+				reg = <4>;
+				qcom,gpu-freq = <432000000>;
+				qcom,bus-freq = <7>;
+				qcom,bus-min = <5>;
+				qcom,bus-max = <9>;
+			};
+			qcom,gpu-pwrlevel@5 {
+				reg = <5>;
+				qcom,gpu-freq = <300000000>;
+				qcom,bus-freq = <5>;
+				qcom,bus-min = <4>;
+				qcom,bus-max = <7>;
+			};
+			qcom,gpu-pwrlevel@6 {
+				reg = <6>;
+				qcom,gpu-freq = <266666667>;
+				qcom,bus-freq = <4>;
+				qcom,bus-min = <4>;
+				qcom,bus-max = <5>;
+			};
+			qcom,gpu-pwrlevel@7 {
+				reg = <7>;
+				qcom,gpu-freq = <19200000>;
+				qcom,bus-freq = <0>;
+				qcom,bus-min = <0>;
+				qcom,bus-max = <0>;
+			};
+		};
+	};
+};
+
+/* ---- v7: standard USB (cable type 4) charging 460 -> 900 mA (USB3 spec) ---- */
+/ {
+	battery {
+		charger {
+			battery,input_current_limit = <1750 500 500 1750 900 900 1000 460 460 1000 820 1700 1700 460 1300 300 700 1300 1500 300 80 900 1500 1000 1000 1650 1650 1650 1400 900 820 820 900 1000 1000>;
+			battery,fast_charging_current = <2100 0 500 2100 900 1200 1000 460 0 1200 1000 2100 2100 0 1300 300 700 1300 1500 300 80 1200 1500 1000 1000 3150 1000 3000 1400 1200 1000 1000 1200 0 1000>;
+		};
+	};
+};
