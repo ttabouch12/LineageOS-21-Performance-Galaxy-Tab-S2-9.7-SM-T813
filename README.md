@@ -78,6 +78,19 @@ Scripts were written for one build machine (Windows + WSL2 + Docker); paths insi
 - **thermald + te.conf:** thermal-engine with 80 °C release; **tune.sh:** HMP scheduler placement, zram, I/O, network, input boost.
 - **exer.sh:** walks an app's screens so its profile covers (almost) every path; **lowres.sh:** optional 1536×1152 render mode.
 
+### Compiler filter A/B (cold start, `am start -W`, avg of 3, measured on-device by `abtune.sh`)
+
+| App | `speed` | `speed-profile` + app image | Kept |
+|---|---|---|---|
+| TikTok | 2419 ms | **1749 ms** (−28 %) | speed-profile |
+| YouTube (Morphe) | 2165 ms | **1502 ms** (−31 %) | speed-profile |
+| YouTube Music | 1916 ms | **1730 ms** | speed-profile |
+| Aurora Store | 960 ms | **814 ms** | speed-profile |
+| Chrome | 783 ms | 764 ms | speed-profile |
+| Magisk / Orion / Ampere | ≈ equal | ≈ equal | speed |
+
+Big apps launch ~30 % faster profile-guided (app image + far smaller odex on slow eMMC); small apps don't care.
+
 ## Known limitations
 
 - **Camera does not work** (disabled in the device tree: legacy HAL1 camera blobs; Android 11+ removed HAL1 support).
