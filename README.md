@@ -1,5 +1,7 @@
 # LineageOS 21 Performance — Samsung Galaxy Tab S2 9.7 (SM-T813, gts210vewifi)
 
+[![Support me on Ko-fi](https://img.shields.io/badge/Support%20me-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white&style=for-the-badge)](https://ko-fi.com/ttabouch12)
+
 An Android 14 performance build for the 2016 **Galaxy Tab S2 9.7 Wi-Fi (SM-T813)**:
 a rebuilt LineageOS 21 with the ART JIT working for the first time on this device, a patched 3.10 kernel,
 and a Magisk module that learns which apps you use and keeps them fast.
@@ -137,3 +139,10 @@ Big apps launch ~30 % faster profile-guided (app image + far smaller odex on slo
 
 Overclocking, custom kernels and thermal changes can damage hardware or data. The thermal trip points are unchanged from the
 stock configuration, but you use this at your own risk. Keep a TWRP backup and the stock boot image.
+
+## ☕ Support
+
+This project is free and always will be. If it saved you time, or gave an old device a second life,
+you can buy me a coffee. It's completely optional: stars, bug reports and pull requests help just as much.
+
+<a href="https://ko-fi.com/ttabouch12"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="36"></a>
