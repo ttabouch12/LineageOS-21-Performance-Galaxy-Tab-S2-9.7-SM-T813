@@ -10,9 +10,9 @@ and a Magisk module that learns which apps you use and keeps them fast.
 **ROM:** LineageOS 21 (Android 14) unofficial, built from [@retiredtab](https://github.com/retiredtab)'s device trees + the changes in `rom/`
 **Kernel:** Linux 3.10.108 from [@syphyr](https://github.com/syphyr)'s `android_kernel_samsung_msm8976` + the patches in `kernel/patches/`
 
-> **⚠️ Current recommendation: the legacy setup (v0.10-legacy).** The rebuilt ROM in v1.0 has a video-decoder issue found in
+> **⚠️ Current recommendation: the legacy setup (v0.11-legacy).** The rebuilt ROM in v1.0 has a video-decoder issue found in
 > daily use. Until that is fixed, the recommended install is retiredtab's original LineageOS 21 build + kernel b15 +
-> Magisk module v10 — see [Legacy setup](#legacy-setup-v010-legacy) below.
+> Magisk module v11 — see [v0.11-legacy](#v011-legacy-lighter-system--second-screen-mode) and [Legacy setup](#legacy-setup-v010-legacy) below.
 
 ## What improved (vs. the untouched unofficial LineageOS 21)
 
@@ -47,6 +47,55 @@ and a Magisk module that learns which apps you use and keeps them fast.
 6. Build fixes for A14 on this tree: Wi-Fi HAL Soong wiring (`rom/wififix.sh`), non-normalized RFS symlink paths that break
    `system.img` packaging (`rom/rfsfix.sh`), and an OTA packaging hang when building as root with debugfs mounted (`rom/dbgfix.sh`).
 
+## v0.11-legacy: lighter system + second-screen mode
+
+Same base as v0.10-legacy (retiredtab's LineageOS 21 + kernel b15), with module **v11** and a few extras. I use this
+tablet mostly as a second screen for my PC (Apollo → Artemis), so this round was about a sharp, fast stream, faster
+Wi-Fi and getting RAM back.
+
+### Wi-Fi: 46 → ~74 Mbps download
+- The radio link was never the problem: 5 GHz, 80 MHz, 2×2, MCS9 = **866 Mbps** link, signal around −30 dBm.
+- Real TCP throughput was capped at ~38–46 Mbps down / ~35 up. Tracing every SDIO command showed the bus busy only
+  ~37% of the time; most of the gap is the host **waiting for the Wi-Fi chip** (median ~1.8 ms per interrupt).
+  Changing the SDIO clock (25/50/100 MHz), maxing the CPUs or pinning IRQs made no difference.
+- UDP (no ACKs) reaches ~77 Mbps, which is the chip/firmware ceiling. TCP lost ~40% to per-packet ACKs.
+- Fix: `netd.sh` switches on TCP delayed-ACK (`tcp_delack_seg=16`, Qualcomm kernel knob) only while a download is
+  heavy (>800 rx packets/s) and back to stock when idle, so page loads aren't slowed. Result: **72–74 Mbps** down.
+- Tried and dropped: extra `WCNSS_qcom_cfg.ini` options (bus-bandwidth thresholds, TCP ACK aggregation, TX packet
+  bundling). They either did nothing or made the router kick the tablet every 15–30 s. The ini is left stock.
+
+### Lite display tile + automatic stream mode
+- `apps/litetile`: a tiny Quick Settings tile (**Lite display**). On = UI rendered at 75% (1152×1536 @ 240 dpi) and
+  upscaled by the display hardware (fewer pixels for the GPU, less graphics memory). Off = native 1536×2048.
+- `streamd.sh`: when Artemis/Moonlight comes to the front it always switches to **native resolution** (Apollo matches the
+  client resolution, so the stream stays sharp), pauses the AOT compile daemon and any running dex2oat, and trims cached
+  apps (at most once a minute). Leaving the app restores everything, including lite mode if the tile is on.
+
+### Lighter system
+- `tools/debloat.sh`: disables 34 system apps a Wi-Fi-only second screen doesn't need (ad services, federated compute,
+  Health Connect, printing, NFC, screensavers, webcam mode, updater, …). `sh debloat.sh restore` re-enables them.
+- On my unit I also swapped YouTube for **Tubular** (NewPipe fork) and kept a single launcher (Launcher3 instead of
+  Lawnchair + Launcher3): YouTube alone was ~765 MB with its JS sandbox, Lawnchair ~180 MB on top of Launcher3.
+- KTweak subset (only the nodes that exist on 3.10): `sched_child_runs_first=1`, `perf_cpu_time_max_percent=5`,
+  `vm.stat_interval=10`, `dirty_writeback_centisecs=3000`.
+- After a fresh boot: ~1.13 GB used / 1.73 GB free, compressed swap empty.
+
+### Tested and rejected
+| Idea | Result on this tablet |
+|---|---|
+| Android Go mode (`ro.config.low_ram`) | Makes SystemUI fall back to software rendering on a 2048×1536 panel. Skipped |
+| Vulkan UI (`debug.hwui.renderer=skiavk`) | Apps don't render with the old Adreno 510 Vulkan driver |
+| BFQ I/O scheduler | ~100 ms slower cold starts than deadline under background I/O |
+| Wi-Fi low-latency mode | No measurable change in ping (7–10 ms median either way) |
+| KSM, cached-apps freezer | Not available on this 3.10 kernel |
+| SurfaceFlinger latch-unsignaled | Already enabled in the ROM |
+
+UI scrolling in Settings measured 0% janky frames, 90th percentile 13 ms.
+
+### Install (on top of v0.10-legacy)
+1. Magisk → Modules → install `t813tune-v11.zip` (replaces v10), reboot.
+2. Install `litetile.apk`, then edit Quick Settings and add **Lite display**.
+3. Optional: `adb push tools/debloat.sh /data/local/tmp/ && adb shell su -c sh /data/local/tmp/debloat.sh`
 ## Legacy setup (v0.10-legacy)
 
 The configuration used before the ROM rebuild, and currently the recommended one:
@@ -81,6 +130,10 @@ Files are on the [Releases](../../releases) page. Updates later can be dirty-fla
 | `kernel/scripts/` | Docker build image, kernel build + boot image packing (`mk6.sh` = kernel + ROM ramdisk) |
 | `rom/` | LineageOS 21 build recipe and patch scripts (`ob.sh` → opt, Wi-Fi, ART gates, RFS, debugfs, build) |
 | `magisk/t813tune/` | Magisk module v12e (source) |
+| `magisk/t813tune-v10/` | Magisk module v10 (legacy setup) |
+| `magisk/t813tune-v11/` | Magisk module v11 (legacy setup: Wi-Fi delayed-ACK, stream mode, Lite display, KTweak subset) |
+| `apps/litetile/` | Lite display Quick Settings tile (Java, built with plain SDK tools: `build.ps1`) |
+| `tools/debloat.sh` | Disable/restore unused system apps |
 | `tools/bench/` | Measurement scripts: real-tap launch → first video frame, hot start, comments sheet, scroll jank |
 | `tools/flash/` | TWRP flash / dirty-flash / APK backup & restore helpers (Windows PowerShell + adb) |
 

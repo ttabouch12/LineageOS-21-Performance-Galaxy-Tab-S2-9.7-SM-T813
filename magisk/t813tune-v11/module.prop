@@ -1,0 +1,6 @@
+id=t813tune
+name=T813 Tune
+version=v11
+versionCode=11
+author=ttabouch12
+description=v11: Lite display QS tile + auto stream mode (Artemis/Moonlight), dynamic TCP delayed-ACK for SDIO Wi-Fi (46->74 Mbps), KTweak subset; v10: memd, AOT daemon, CPU/GPU floors, launch+touch boost, zram 2G
