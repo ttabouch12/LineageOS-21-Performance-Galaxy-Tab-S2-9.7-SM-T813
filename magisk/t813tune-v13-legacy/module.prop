@@ -1,0 +1,6 @@
+id=t813tune
+name=T813 Tune
+version=v13-legacy
+versionCode=13
+author=ttabouch12
+description=v13-legacy: aotd no longer calls dumpsys power per package (-2.4 s system_server CPU per loop), thermal-engine releases at 80C (from v12e), sched_boost 0 at rest + boosted on touch/launch/stream, fork-free polling; v11: Lite display, stream mode, Wi-Fi delayed-ACK; v10: memd, AOT, floors, zram 2G
