@@ -1,0 +1,12 @@
+--- a/core/java/android/os/GraphicsEnvironment.java
++++ b/core/java/android/os/GraphicsEnvironment.java
+@@ -775,5 +775,8 @@
+         final boolean isOptIn =
+                 getGlobalSettingsString(null, coreSettings,
+                                         Settings.Global.UPDATABLE_DRIVER_PRODUCTION_OPT_IN_APPS)
+-                        .contains(appPackageName);
++                        .contains(appPackageName)
++                // T813TUNE: measured smoother with the newer driver, no setting needed
++                || "com.zhiliaoapp.musically".equals(appPackageName)
++                || "com.ss.android.ugc.trill".equals(appPackageName);
+         final List<String> allowlist =

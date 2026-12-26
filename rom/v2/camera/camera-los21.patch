@@ -1,0 +1,265 @@
+diff -ruN a/device/samsung/msm8976-common/camera/Android.mk b/device/samsung/msm8976-common/camera/Android.mk
+--- a/device/samsung/msm8976-common/camera/Android.mk	1970-01-01 02:00:00.000000000 +0200
++++ b/device/samsung/msm8976-common/camera/Android.mk	2026-12-26 18:23:04.959926084 +0300
+@@ -0,0 +1,18 @@
++# T813TUNE: symbols Samsung's camera HAL needs and Android 14 no longer has.
++# The HAL1 wrapper (CameraWrapper.cpp) is not built: see Android.mk.old
++LOCAL_PATH := $(call my-dir)
++
++include $(CLEAR_VARS)
++
++LOCAL_SRC_FILES := \
++    CameraParameters.cpp \
++    Fence.cpp
++
++LOCAL_SHARED_LIBRARIES := libsync
++
++LOCAL_MODULE := libshims_camera
++LOCAL_MODULE_CLASS := SHARED_LIBRARIES
++LOCAL_MODULE_TAGS := optional
++
++LOCAL_32_BIT_ONLY := true
++include $(BUILD_SHARED_LIBRARY)
+diff -ruN a/device/samsung/msm8976-common/camera/Fence.cpp b/device/samsung/msm8976-common/camera/Fence.cpp
+--- a/device/samsung/msm8976-common/camera/Fence.cpp	2026-12-26 11:20:59.852445598 +0300
++++ b/device/samsung/msm8976-common/camera/Fence.cpp	2026-12-26 18:23:04.940570088 +0300
+@@ -14,4 +14,49 @@
+  * limitations under the License.
+  */
+ 
+-extern "C" void _ZN7android5FenceD1Ev() { }
++/*
++ * T813TUNE: Android 7's android::Fence for Samsung's camera HAL.
++ *
++ * The HAL allocates Fence itself (8 bytes: reference count, fd) and has sp<Fence> inlined (count at offset 0).
++ * Android 14's Fence has a vtable in front and is 12 bytes: its constructor wrote the fd over the next heap block
++ * (GraphicBufferMapper::mMapper -> provider SIGSEGV), and the count was never found, so every fence fd leaked.
++ *
++ * The class is called F3nce and the HAL's three imports are renamed to match (same length). It must not be called
++ * Fence: libgui is loaded together with the HAL and would pick up these symbols instead of libui's.
++ */
++
++#include <errno.h>
++#include <stdint.h>
++#include <unistd.h>
++
++#include <android/sync.h>
++
++extern "C" int sync_wait(int fd, int timeout);
++
++namespace android {
++
++class F3nce {
++public:
++    explicit F3nce(int fenceFd);
++    ~F3nce();
++    int32_t wait(int timeout);
++
++private:
++    volatile int32_t mCount;  // changed by the HAL's inlined sp<Fence>
++    int mFenceFd;
++};
++
++static_assert(sizeof(F3nce) == 8, "must match the HAL's operator new(8)");
++
++F3nce::F3nce(int fenceFd) : mCount(0), mFenceFd(fenceFd) {}
++
++F3nce::~F3nce() {
++    if (mFenceFd != -1) close(mFenceFd);
++}
++
++int32_t F3nce::wait(int timeout) {
++    if (mFenceFd == -1) return 0;
++    return sync_wait(mFenceFd, timeout) < 0 ? -errno : 0;
++}
++
++}  // namespace android
+\ No newline at end of file
+diff -ruN a/device/samsung/msm8976-common/configs/media_profiles_V1_0.xml b/device/samsung/msm8976-common/configs/media_profiles_V1_0.xml
+--- a/device/samsung/msm8976-common/configs/media_profiles_V1_0.xml	2026-12-26 11:20:59.852808464 +0300
++++ b/device/samsung/msm8976-common/configs/media_profiles_V1_0.xml	2026-12-26 17:49:01.604941843 +0300
+@@ -21,6 +21,7 @@
+ <MediaSettings>
+     <!-- Each camcorder profile defines a set of predefined configuration parameters -->
+     <!-- Back Camera -->
++    <!-- T813TUNE: "high" is 1080p, 2160p entries removed (sensor is 3264x2448) -->
+     <CamcorderProfiles cameraId="0">
+ 
+     <EncoderProfile quality="low" fileFormat="3gp" duration="30">
+@@ -38,9 +39,9 @@
+ 
+     <EncoderProfile quality="high" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
++             bitRate="20000000"
++             width="1920"
++             height="1080"
+              frameRate="30" />
+ 
+       <Audio codec="aac"
+@@ -143,9 +144,9 @@
+ 
+     <EncoderProfile quality="timelapsehigh" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
++             bitRate="20000000"
++             width="1920"
++             height="1080"
+              frameRate="30" />
+ 
+       <!-- audio setting is ignored -->
+@@ -240,34 +241,6 @@
+              channels="2" />
+     </EncoderProfile>
+ 
+-    <EncoderProfile quality="timelapse2160p" fileFormat="mp4" duration="30">
+-      <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
+-             frameRate="30" />
+-
+-      <!-- audio setting is ignored -->
+-      <Audio codec="aac"
+-             bitRate="156000"
+-             sampleRate="48000"
+-             channels="2" />
+-    </EncoderProfile>
+-
+-    <EncoderProfile quality="timelapse2160p" fileFormat="mp4" duration="30">
+-      <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
+-             frameRate="30" />
+-
+-      <!-- audio setting is ignored -->
+-      <Audio codec="aac"
+-             bitRate="156000"
+-             sampleRate="48000"
+-             channels="2" />
+-    </EncoderProfile>
+-
+         <ImageEncoding quality="95" />
+         <ImageEncoding quality="80" />
+         <ImageEncoding quality="70" />
+@@ -397,9 +370,9 @@
+ 
+     <EncoderProfile quality="timelapsehigh" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
++             bitRate="20000000"
++             width="1920"
++             height="1080"
+              frameRate="30" />
+ 
+       <!-- audio setting is ignored -->
+@@ -487,20 +460,6 @@
+              frameRate="30" />
+ 
+       <!-- audio setting is ignored -->
+-      <Audio codec="aac"
+-             bitRate="156000"
+-             sampleRate="48000"
+-             channels="2" />
+-    </EncoderProfile>
+-
+-    <EncoderProfile quality="timelapse2160p" fileFormat="mp4" duration="30">
+-      <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
+-             frameRate="30" />
+-
+-      <!-- audio setting is ignored -->
+       <Audio codec="aac"
+              bitRate="156000"
+              sampleRate="48000"
+diff -ruN a/device/samsung/msm8976-common/manifest.xml b/device/samsung/msm8976-common/manifest.xml
+--- a/device/samsung/msm8976-common/manifest.xml	2026-12-26 11:20:59.867286087 +0300
++++ b/device/samsung/msm8976-common/manifest.xml	2026-12-26 17:11:30.774218699 +0300
+@@ -57,7 +57,8 @@
+     </hal>
+     <hal format="hidl">
+         <name>android.hardware.camera.provider</name>
+-        <transport arch="32+64">passthrough</transport>
++        <!-- T813TUNE: was passthrough -->
++        <transport>hwbinder</transport>
+         <version>2.4</version>
+         <interface>
+             <name>ICameraProvider</name>
+diff -ruN a/device/samsung/msm8976-common/msm8976.mk b/device/samsung/msm8976-common/msm8976.mk
+--- a/device/samsung/msm8976-common/msm8976.mk	2026-12-26 11:33:08.914489692 +0300
++++ b/device/samsung/msm8976-common/msm8976.mk	2026-12-26 17:11:30.773625129 +0300
+@@ -124,13 +124,12 @@
+     libbt-vendor
+ 
+ # Camera
+-#PRODUCT_PACKAGES += \
+-#    android.hardware.camera.provider@2.4-impl \
+-#    camera.device@1.0-impl \
+-#    camera.msm8952 \
+-#    libshims_camera
+-
+-PRODUCT_NO_CAMERA := true
++# T813TUNE: HAL3 through the 32-bit binderized provider. vendor/lib/hw/camera.msm8952.so is Samsung's HAL itself
++# (patched copy, see vendor/samsung/msm8976-common), not the old HAL1 wrapper. PRODUCT_NO_CAMERA removed -> Aperture
++PRODUCT_PACKAGES += \
++    android.hardware.camera.provider@2.4-impl:32 \
++    android.hardware.camera.provider@2.4-service \
++    libshims_camera
+ 
+ # Configstore
+ PRODUCT_PACKAGES += \
+diff -ruN a/device/samsung/msm8976-common/sepolicy/cameraserver.te b/device/samsung/msm8976-common/sepolicy/cameraserver.te
+--- a/device/samsung/msm8976-common/sepolicy/cameraserver.te	2026-12-26 11:20:59.882913240 +0300
++++ b/device/samsung/msm8976-common/sepolicy/cameraserver.te	2026-12-26 17:32:43.156972422 +0300
+@@ -2,5 +2,6 @@
+ allow cameraserver default_android_service:service_manager find;
+ allow cameraserver sysfs_camera:dir search;
+ allow cameraserver sysfs_camera:file r_file_perms;
+-allow cameraserver vendor_file:file r_file_perms;
++# T813TUNE: loads the gralloc mapper in-process
++allow cameraserver vendor_file:file { r_file_perms execute };
+ 
+diff -ruN a/device/samsung/msm8976-common/sepolicy/file_contexts b/device/samsung/msm8976-common/sepolicy/file_contexts
+--- a/device/samsung/msm8976-common/sepolicy/file_contexts	2026-12-26 15:51:11.501036027 +0300
++++ b/device/samsung/msm8976-common/sepolicy/file_contexts	2026-12-26 17:11:30.774275547 +0300
+@@ -73,3 +73,6 @@
+ # T813TUNE: these libs are loaded inside app processes; without the label only zygote children that preloaded them work
+ /(vendor|system/vendor)/lib(64)?/hw/gralloc\.msm8952\.so      u:object_r:same_process_hal_file:s0
+ /(vendor|system/vendor)/lib(64)?/libmemalloc\.so              u:object_r:same_process_hal_file:s0
++# T813TUNE: same for cameraserver (camera buffers are mapped through gralloc)
++/(vendor|system/vendor)/lib(64)?/libbinder\.so                u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib(64)?/libui\.so                    u:object_r:same_process_hal_file:s0
+diff -ruN a/device/samsung/msm8976-common/system.prop b/device/samsung/msm8976-common/system.prop
+--- a/device/samsung/msm8976-common/system.prop	2026-12-26 11:33:09.191937888 +0300
++++ b/device/samsung/msm8976-common/system.prop	2026-12-26 17:11:30.774125593 +0300
+@@ -35,6 +35,8 @@
+ 
+ # Camera
+ media.camera.ts.monotonic=1
++# T813TUNE: Android 14 has no HAL1 support
++persist.camera.HAL3.enabled=1
+ 
+ # Dex2oat threads for faster app installation
+ ro.sys.fw.dex2oat_thread_count=4
+diff -ruN a/vendor/samsung/msm8976-common/msm8976-common-vendor.mk b/vendor/samsung/msm8976-common/msm8976-common-vendor.mk
+--- a/vendor/samsung/msm8976-common/msm8976-common-vendor.mk	2026-12-26 18:42:53.574481976 +0300
++++ b/vendor/samsung/msm8976-common/msm8976-common-vendor.mk	2026-12-26 18:42:53.686237678 +0300
+@@ -81,7 +81,8 @@
+     vendor/samsung/msm8976-common/proprietary/lib/libmm-qcamera.so:system/lib/libmm-qcamera.so \
+     vendor/samsung/msm8976-common/proprietary/lib/libmmcamera_interface.so:system/lib/libmmcamera_interface.so \
+     vendor/samsung/msm8976-common/proprietary/lib/libmmjpeg_interface.so:system/lib/libmmjpeg_interface.so \
+-    vendor/samsung/msm8976-common/proprietary/lib/libqomx_core.so:system/lib/libqomx_core.so \
++    vendor/samsung/msm8976-common/proprietary/t813tune/libqomx_core.so:system/lib/libqomx_core.so \
++    vendor/samsung/msm8976-common/proprietary/t813tune/camera.msm8952.so:system/vendor/lib/hw/camera.msm8952.so \
+     vendor/samsung/msm8976-common/proprietary/lib/libsblcv.so:system/lib/libsblcv.so \
+     vendor/samsung/msm8976-common/proprietary/lib/libsynaFpSensorTestNwd.so:system/lib/libsynaFpSensorTestNwd.so \
+     vendor/samsung/msm8976-common/proprietary/lib/libvpplibrary.so:system/lib/libvpplibrary.so \

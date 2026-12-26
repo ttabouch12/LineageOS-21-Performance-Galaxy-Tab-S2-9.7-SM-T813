@@ -1,0 +1,6 @@
+id=t813tune
+name=T813 Tune
+version=15
+versionCode=15
+author=ttabouch12
+description=For the self-built LineageOS 21 (JIT works). v12 app retention, per-app AOT, launch boost + v13 sched_boost fix, cooler touch boost, fast Wi-Fi ACK, stream mode, thermal release 80C; daemons use far less CPU.

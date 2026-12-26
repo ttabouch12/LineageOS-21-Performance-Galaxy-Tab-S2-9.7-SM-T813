@@ -1,229 +1,175 @@
-# LineageOS 21 Performance — Samsung Galaxy Tab S2 9.7 (SM-T813, gts210vewifi)
+# LineageOS 21 (Android 14) for Samsung Galaxy Tab S2 9.7 — SM-T813 / gts210vewifi
 
 [![Support me on Ko-fi](https://img.shields.io/badge/Support%20me-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white&style=for-the-badge)](https://ko-fi.com/ttabouch12)
 
-An Android 14 performance build for the 2016 **Galaxy Tab S2 9.7 Wi-Fi (SM-T813)**:
-a rebuilt LineageOS 21 with the ART JIT working for the first time on this device, a patched 3.10 kernel,
-and a Magisk module that learns which apps you use and keeps them fast.
+A complete, tuned LineageOS 21 ROM for the 2016 **Galaxy Tab S2 9.7 Wi-Fi (SM-T813)**, with working cameras, fingerprint reader and fast Wi-Fi.
+The kernel, fixes and tuning are all inside the ROM zip. Root is optional.
 
-**Device:** SM-T813 · `gts210vewifi` · Snapdragon 652 (MSM8976: 4× Cortex-A72 + 4× Cortex-A53) · Adreno 510 · 3 GB RAM · eMMC
-**ROM:** LineageOS 21 (Android 14) unofficial, built from [@retiredtab](https://github.com/retiredtab)'s device trees + the changes in `rom/`
-**Kernel:** Linux 3.10.108 from [@syphyr](https://github.com/syphyr)'s `android_kernel_samsung_msm8976` + the patches in `kernel/patches/`
-
-> **⚠️ Current recommendation: the legacy setup (v0.11-legacy).** The rebuilt ROM in v1.0 has a video-decoder issue found in
-> daily use. Until that is fixed, the recommended install is retiredtab's original LineageOS 21 build + kernel b15 +
-> Magisk module v11 — see [v0.11-legacy](#v011-legacy-lighter-system--second-screen-mode) and [Legacy setup](#legacy-setup-v010-legacy) below.
-
-## What improved (vs. the untouched unofficial LineageOS 21)
-
-- **ART JIT works.** On the stock build every app process ran with *zero* JIT code: anything not precompiled ran in the
-  interpreter forever, and app profiles were never saved, so profile-guided compilation never happened. Now JIT, JIT
-  profiles and app images all work.
-- **App launch:** TikTok goes from multi-second UI loads to ~2 s to first window (≈1.98 s best cold start); apps you
-  use most stay warm in memory and reopen in **0.2–0.3 s**.
-- **Scrolling:** TikTok scroll jank roughly halved; YouTube and Chrome scroll with almost no dropped frames.
-- **No more long throttling stalls:** the CPU now returns to full clock ~30 s after a heat spike instead of sitting at
-  1.19 GHz for minutes.
-- **Every app compiled:** all apps (incl. launcher, Settings, SystemUI, keyboard, WebView) are compiled ahead of time;
-  big apps get profile-guided compilation + app image from a full screen walk; new installs/updates are compiled within
-  a minute; a per-app A/B tuner keeps whichever filter launches faster.
-- **Lighter system:** full Google Play services/Play Store replaced by microG, 23 unused system apps disabled.
-
-## Key technical findings
-
-1. **JIT, part 1 — memfd.** Android 14's JIT code cache needs `memfd_create(2)` with sealing (`F_SEAL_FUTURE_WRITE`);
-   kernel 3.10 has neither. `kernel/patches/10-memfd.sh` backports the syscall + sealing to shmem (tested with
-   `rom/memfdtest.c`, 11/11 checks), and the ROM lowers ART/Perfetto's "kernel ≥ 3.17" gate.
-2. **JIT, part 2 — the zygote gate.** Even with memfd, `zygote64` logged *"Failed to create JIT Code Cache: Zygote memory
-   only works with dual mappings"*: ART's `CacheOperationsMaySegFault()` refuses the dual-view JIT on arm64 kernels
-   < 3.12. This 3.10 kernel already carries the fix ART guards against (`db6f41063`, `ESR_EL1_CM` in
-   `arch/arm64/mm/fault.c`), so the gate is lowered to 3.10 (`rom/memfdver.sh`). Without it every 64-bit app runs "non JIT".
-3. **Android 14 app images need profile-guided filters.** `speed` gives no `.art` app image; `speed-profile` with a rich
-   profile does — for TikTok: 76 MB odex + 12 MB app image instead of a 1 GB odex, faster cold start, far fewer page faults.
-4. **Thermal stalls.** The built-in thermal-engine rules trip at 90 °C but only release at **55 °C**, capping the A72 cluster
-   at 1.19 GHz for minutes. `magisk/t813tune/te.conf` keeps the same trip points and releases at 80 °C.
-5. **Launch delay is mostly app-process startup + storage.** Hot start (app still in RAM) is 0.2 s vs. 2–4.5 s cold, so
-   keeping the user's most-used apps resident is the biggest win on 3 GB.
-6. Build fixes for A14 on this tree: Wi-Fi HAL Soong wiring (`rom/wififix.sh`), non-normalized RFS symlink paths that break
-   `system.img` packaging (`rom/rfsfix.sh`), and an OTA packaging hang when building as root with debugfs mounted (`rom/dbgfix.sh`).
-
-## v0.13-legacy: less background load, cooler at rest
-
-Module **v13-legacy** (`magisk/t813tune-v13-legacy/`) = v11 + fixes found with Perfetto and on-device A/B tests.
-Same base: retiredtab's LineageOS 21 + kernel b15.
-
-| Measured on the tablet | v11 | v13-legacy |
-|---|---|---|
-| system_server CPU, idle, screen on | 3970 ms/min | ~1220 ms/min (-69%) |
-| Big-core temperature at rest | 56-58 Â°C | 48 Â°C |
-| Notification shade jank (8 open/close) | 8.4-9.6% | 8.2-9.1% |
-| App drawer scroll jank / median frame | 2.8% / 13 ms | 2.7% / 9 ms |
-| Recents jank | 8.8% | 7.7% |
-
-- **aotd:** v10n called `dumpsys power` once per package on every loop (17 calls = 2.4 s of system_server CPU, each
-  holding the PowerManagerService lock that every touch also takes). Screen state now comes from boostd's `/dev/t813_screen`.
-- **Thermal:** v12e's thermal-engine config ported (same 90 Â°C trips as the stock config dumped with `thermal-engine -o`,
-  release at 80 Â°C instead of 55 Â°C); the `debug` line is dropped.
-- **sched_boost:** reference-counted on this 3.10 HMP kernel (each `1` adds a reference; tune.sh ran twice, so it never
-  returned to 0). A permanent boost put every thread on the A72s: in a 60 s scroll test 2.8% vs 3.3% jank but 5-8 Â°C hotter
-  and 3x the big-core CPU time. Now 0 at rest; the kernel input boost (`sched_boost_on_input`, verified with an inert
-  touchscreen event), boostd's launch boost and streamd's stream mode each hold one reference while active.
-- **Polling loops** in streamd/netd use the shell's `read` instead of forking `cat` every second.
-- **Not fixable with tuning:** shade/Recents jank comes from the legacy HWC1 composer (`present` ~7 ms per frame, SurfaceFlinger
-  marks most frames "Display HAL"); SystemUI waits on buffers. CPU/GPU/DDR at max or 75% resolution only moved it 9.5% -> 7-8.7%.
-  Android 14 has no `debug.sf.disable_backpressure` or HWUI render-ahead property to work around it.
-
-Install: Magisk â†’ Modules â†’ `t813tune-v13-legacy.zip` (replaces v11, same id) â†’ reboot.
-## v0.11-legacy: lighter system + second-screen mode
-
-Same base as v0.10-legacy (retiredtab's LineageOS 21 + kernel b15), with module **v11** and a few extras. I use this
-tablet mostly as a second screen for my PC (Apollo → Artemis), so this round was about a sharp, fast stream, faster
-Wi-Fi and getting RAM back.
-
-### Wi-Fi: 46 → ~74 Mbps download
-- The radio link was never the problem: 5 GHz, 80 MHz, 2×2, MCS9 = **866 Mbps** link, signal around −30 dBm.
-- Real TCP throughput was capped at ~38–46 Mbps down / ~35 up. Tracing every SDIO command showed the bus busy only
-  ~37% of the time; most of the gap is the host **waiting for the Wi-Fi chip** (median ~1.8 ms per interrupt).
-  Changing the SDIO clock (25/50/100 MHz), maxing the CPUs or pinning IRQs made no difference.
-- UDP (no ACKs) reaches ~77 Mbps, which is the chip/firmware ceiling. TCP lost ~40% to per-packet ACKs.
-- Fix: `netd.sh` switches on TCP delayed-ACK (`tcp_delack_seg=16`, Qualcomm kernel knob) only while a download is
-  heavy (>800 rx packets/s) and back to stock when idle, so page loads aren't slowed. Result: **72–74 Mbps** down.
-- Tried and dropped: extra `WCNSS_qcom_cfg.ini` options (bus-bandwidth thresholds, TCP ACK aggregation, TX packet
-  bundling). They either did nothing or made the router kick the tablet every 15–30 s. The ini is left stock.
-
-### Lite display tile + automatic stream mode
-- `apps/litetile`: a tiny Quick Settings tile (**Lite display**). On = UI rendered at 75% (1152×1536 @ 240 dpi) and
-  upscaled by the display hardware (fewer pixels for the GPU, less graphics memory). Off = native 1536×2048.
-- `streamd.sh`: when Artemis/Moonlight comes to the front it always switches to **native resolution** (Apollo matches the
-  client resolution, so the stream stays sharp), pauses the AOT compile daemon and any running dex2oat, and trims cached
-  apps (at most once a minute). Leaving the app restores everything, including lite mode if the tile is on.
-
-### Lighter system
-- `tools/debloat.sh`: disables 34 system apps a Wi-Fi-only second screen doesn't need (ad services, federated compute,
-  Health Connect, printing, NFC, screensavers, webcam mode, updater, …). `sh debloat.sh restore` re-enables them.
-- On my unit I also swapped YouTube for **Tubular** (NewPipe fork) and kept a single launcher (Launcher3 instead of
-  Lawnchair + Launcher3): YouTube alone was ~765 MB with its JS sandbox, Lawnchair ~180 MB on top of Launcher3.
-- KTweak subset (only the nodes that exist on 3.10): `sched_child_runs_first=1`, `perf_cpu_time_max_percent=5`,
-  `vm.stat_interval=10`, `dirty_writeback_centisecs=3000`.
-- After a fresh boot: ~1.13 GB used / 1.73 GB free, compressed swap empty.
-
-### Tested and rejected
-| Idea | Result on this tablet |
+| | |
 |---|---|
-| Android Go mode (`ro.config.low_ram`) | Makes SystemUI fall back to software rendering on a 2048×1536 panel. Skipped |
-| Vulkan UI (`debug.hwui.renderer=skiavk`) | Apps don't render with the old Adreno 510 Vulkan driver |
-| BFQ I/O scheduler | ~100 ms slower cold starts than deadline under background I/O |
-| Wi-Fi low-latency mode | No measurable change in ping (7–10 ms median either way) |
-| KSM, cached-apps freezer | Not available on this 3.10 kernel |
-| SurfaceFlinger latch-unsignaled | Already enabled in the ROM |
+| **Device** | SM-T813 only, codename `gts210vewifi` |
+| **Hardware** | Snapdragon 652 (MSM8976: 4× Cortex-A72 + 4× Cortex-A53), Adreno 510, 3 GB RAM |
+| **Android** | 14 (LineageOS 21, unofficial), security patch December 2026 |
+| **Kernel** | Linux 3.10.108, [source branch `t813-performance`](https://github.com/ttabouch12/android_kernel_samsung_msm8976/tree/t813-performance) |
+| **Download** | [Releases](../../releases/latest) |
 
-UI scrolling in Settings measured 0% janky frames, 90th percentile 13 ms.
+> **Do not flash this on the SM-T713, T719 or T819.** They are close relatives, but they need their own build. See [Using this for other devices](#using-this-for-other-devices).
 
-### Install (on top of v0.10-legacy)
-1. Magisk → Modules → install `t813tune-v11.zip` (replaces v10), reboot.
-2. Install `litetile.apk`, then edit Quick Settings and add **Lite display**.
-3. Optional: `adb push tools/debloat.sh /data/local/tmp/ && adb shell su -c sh /data/local/tmp/debloat.sh`
-## Legacy setup (v0.10-legacy)
+## Screenshots
 
-The configuration used before the ROM rebuild, and currently the recommended one:
+| Home | Settings | About | Camera |
+|---|---|---|---|
+| ![Home screen](docs/img/home.png) | ![Settings](docs/img/settings.png) | ![About tablet: SM-T813, Android 14](docs/img/about.png) | ![Camera app with a live preview](docs/img/camera.png) |
 
-1. TWRP → Wipe System, Data, Cache, Dalvik.
-2. Install retiredtab's **`lineage-21.0-20261005-UNOFFICIAL-gts210vewifi.zip`** (from his SourceForge / XDA thread; not redistributed here).
-3. Install Image → **`boot_legacy_b15_magisk.img`** → Boot (kernel b15: memfd backport, OC A53 1.57 / A72 1.96 / GPU 720 MHz, Magisk pre-patched).
-4. Boot, install the Magisk app, then module **`t813tune-v10.zip`** (source in `magisk/t813tune-v10/`) and reboot.
+## What works
 
-Module v10: memory daemon (frees RAM when TikTok/YouTube/Chrome come to front), AOT `speed` daemon, ART heap tuning,
-USAP pool, lmkd thresholds, CPU/GPU floors with launch + touch boost, zram 2 GB, Wi-Fi/TCP tuning, Galaxy S23 identity for TikTok.
-On this ROM ART's JIT stays off (its memfd gate needs kernel ≥ 3.17); everything relies on ahead-of-time compilation.
+| Feature | Status | Notes |
+|---|---|---|
+| Fingerprint reader | ✅ | Enrolling and unlocking. Adding a finger can fail now and then: try again |
+| Rear camera | ✅ | 8 MP photos (3264×2448), 1080p30 video with sound |
+| Front camera | ✅ | 1.5 MP photos (1440×1080) |
+| Wi-Fi | ✅ | 175–315 Mbps down / 170–285 up on a local network (it was 30 / 17 before the fixes) |
+| Speakers | ✅ | With a speaker correction tuned from a measurement |
+| Video decoding | ✅ | Hardware H.264, HEVC, VP8, VP9. AV1 in software |
+| Touch, hardware keys, rotation, light sensor | ✅ | |
+| Bluetooth | ✅ | Turns on. Audio codecs not tested |
+| USB, charging, microSD | ✅ | |
+| Screenshots | ✅ | Broken in v1.0, fixed |
+| SELinux | ✅ | Enforcing |
+| JIT and app profiles | ✅ | Needed a kernel backport, see below |
 
-## Install (v1.0 rebuilt ROM)
+The cameras and the TikTok driver were tested on the build just before this one, with the same files. They were not re-tested on the final zip.
 
-You need TWRP. **Back up first** (TWRP backup of System + Boot, and your APKs: `tools/flash/apkbackup.ps1`).
+## What does not work or was not tested
 
-1. TWRP → Wipe → Advanced: System, Data, Cache, Dalvik (first install; a clean flash is required coming from another build because the signing keys differ).
-2. Install `lineage-21.0-20261129-UNOFFICIAL-gts210vewifi.zip`.
-3. Install Image → `boot_newrom_b15.img` → Boot (patched kernel: memfd/JIT, OC A53 1.57 GHz / A72 1.96 GHz / GPU 720 MHz).
-4. Install `Magisk.zip` (Magisk APK renamed).
-5. Boot, open Magisk once, install the module `t813tune-v12.zip`, reboot.
+| Feature | Status |
+|---|---|
+| Per-app data usage statistics | ❌ Needs eBPF, which kernel 3.10 does not have |
+| Storage encryption | ❌ Not supported by this build. Anyone with the tablet and TWRP can read your files |
+| Vulkan in apps | ❌ Apps fall back to OpenGL |
+| More than 60 Hz | ❌ The panel sets its own refresh rate |
+| GPS, Bluetooth audio, headphone jack, fast charging, Widevine level (HD Netflix) | ❔ Not tested on this build |
+| Standby battery drain | ❔ Not measured |
 
-Files are on the [Releases](../../releases) page. Updates later can be dirty-flashed (zip → boot image → Magisk).
+Google apps are **not** included. Install microG or a GApps package for Android 14 (arm64) yourself if you need them.
+
+## Install
+
+**You need:** an SM-T813 with TWRP (tested with 3.7.0_9), a charged battery, and a backup. A first install erases the tablet.
+
+1. Download the ROM zip from [Releases](../../releases/latest) and check it against `SHA256SUMS.txt`.
+2. Copy it to a microSD card, or use `adb push` in TWRP.
+3. Boot TWRP: tablet off, then hold **Home + Volume Up + Power**.
+4. Make a TWRP backup of System, Boot and Data, and copy it off the tablet.
+5. **Wipe → Format Data**, type `yes`. Then **Wipe → Advanced Wipe**: tick System, Cache and Dalvik.
+6. **Install** the ROM zip.
+7. *Optional, root:* download Magisk from [its official page](https://github.com/topjohnwu/Magisk/releases), rename the `.apk` to `.zip` and install it in TWRP.
+8. *Optional:* install your GApps package now, before the first start.
+9. **Reboot → System.** The first start takes a few minutes.
+10. *Optional, needs root:* in Magisk → Modules, install `t813tune-v15.zip` and reboot.
+
+To hide the on-screen buttons and use the hardware keys: Settings → System → Buttons → turn off **Enable taskbar**.
+
+### Updating
+
+- **From v1.0 or another ROM:** do a clean install, as above.
+- **From v2.0 to a later version:** install the new zip over the old one. Your data stays. If you use root, install Magisk again right after the zip.
+- ⚠️ **Going to a different ROM? First remove your fingerprints and set the screen lock to None.** This ROM checks your PIN with the tablet's secure hardware. Most other builds use a software check that can't read that PIN, so you would be locked out.
+
+### If it doesn't start
+
+Hold **Volume Down + Power** for about 10 seconds to restart it. Then start TWRP with the buttons above, and restore your backup or install the zip again.
+
+## What is inside
+
+### Measured results
+
+| | Before | Now |
+|---|---|---|
+| Wi-Fi, local network | 30 down / 17 up Mbps | 175–315 / 170–285 |
+| Start until the animation ends | 39.8 s | 32.4 s |
+| TikTok, stuttering frames | 26–33 % | 18–20 % |
+| CPU, 8 cores for 90 s | 310 jobs | 339 jobs |
+| Android messaging (binder) load test | 2250 ms | 1950 ms |
+| Chrome cold start | 0.80 s | 0.65 s |
+| YouTube / YouTube Music cold start (with the module) | 3.4 / 2.0 s | 1.9 / 1.6 s |
+
+Measured on one tablet. Yours will differ.
+
+### In the ROM
+
+- **Camera:** Samsung's Android 7 camera HAL on Android 14, through small shims. Taking a photo crashed because `android::Fence` grew from 8 to 12 bytes since Android 7; `camera/Fence.cpp` gives the HAL the old layout.
+- **Fingerprint:** Samsung `libbauthserver` through the Lineage HIDL 2.3 service, with the hardware gatekeeper. The HAL crashes if `/data/biometrics/fp/User_0` is missing, so init creates it.
+- **Video and screenshots:** the graphics allocator had the wrong SELinux label. That broke every software-decoded video, and screenshots.
+- **Per-app GPU driver:** Adreno driver V@269 for TikTok only, through Android's own updatable-driver mechanism. The system keeps V@251, because V@269 leaves some Compose apps blank. Needed two fixes: a namespace fallback for devices without VNDK, and an Android 14 bug that aborts even when the driver loads.
+- **Speaker correction** (`t813spk`): a small effect that cuts a measured 5–8 kHz peak, lifts the low mids and limits peaks. Built-in speakers only.
+- **Faster start:** parallel SELinux relabelling in ueventd, and a boot animation that ends as soon as the system is ready.
+- **ART:** JIT enabled on kernel 3.10, jemalloc with thread caches, system apps precompiled.
+
+### In the kernel
+
+- **Wi-Fi (QCA6174 over SDIO):** after a warm restart the chip stayed at 1.8 V, so the bus fell back from 200 MHz to 50 MHz. The kernel now power-cycles the chip.
+- **`memfd_create` with seals**, which Android 14's JIT needs.
+- **Undervolt** you can change while running, for CPU and GPU. Clocks: A53 1.57 GHz, A72 1.96 GHz, GPU 720 MHz.
+- **Binder** with fine-grained locks, **LZ4** from Linux 5.4, zram same-element pages, zswap off.
+- **Crash fix:** `adsprpc` used a mutex before creating it, so a restart of the audio processor took the whole kernel down.
+
+### In the optional module (`t813tune-v15.zip`)
+
+Turns on the undervolt, keeps your most-used apps in memory, compiles apps in the background, and boosts the clocks on touch and app launch. It also releases thermal limits at 80 °C instead of 55 °C, so the tablet recovers quickly after getting hot.
+
+## Using this for other devices
+
+The kernel branch and most fixes are not tied to this exact tablet. **None of the devices below were tested by me**; use the list as a starting point.
+
+| Hardware | Devices | What you can reuse |
+|---|---|---|
+| Same tablet family | SM-T713 (8.0 Wi-Fi), SM-T719 (8.0 LTE), SM-T819 (9.7 LTE) | Nearly everything. Build with that model's own device tree. Speaker tuning must be measured again |
+| Snapdragon 652 / 653 (MSM8976) and 650 (MSM8956) with a 3.10 kernel | For example Galaxy A9 / A9 Pro (2016), C9 Pro, Xiaomi Mi Max and Redmi Note 3 Pro, LG G5 SE, LeEco Le 2, Sony Xperia X | memfd, binder, LZ4, zram, `adsprpc` fix, undervolt parameters, Android 14 JIT changes |
+| Adreno 510 | The same devices | Per-app driver loader with V@269. V@415 and V@502 list the 510 but crash on this 3.10 kernel |
+| QCA6174 on SDIO | Boards using the `qcacld-2.0` driver | SDIO power-cycle patches, and `pmf=0` if 802.11w stops packet aggregation |
+| Any device on kernel 3.10 | | `10-memfd.sh`, `24-adsprpc-ssr-mutex.sh`, `30-binder-finelock.sh`, `rom/memfdver.sh` |
+| Samsung devices with old camera or `libbauthserver` blobs | | `Fence.cpp` shim, fingerprint folder fix, hardware gatekeeper setup |
+
+**Read before reusing:** voltage and clock tables (`override.dtsi`, `uv_*` values) belong to this exact chip bin. Copying them to another device can make it unstable. Start from your own stock table.
+
+### Build it yourself
+
+1. Get LineageOS 21 with [retiredtab's manifests](https://github.com/retiredtab/LineageOS-build-manifests) for `gts210vewifi`.
+2. Apply the patches in [`rom/v2/patches`](rom/v2/patches). The file name is the project path, with `/` written as `_`.
+3. Camera blobs: run the scripts in [`rom/v2/camera`](rom/v2/camera), first `apply_camera_los21.sh`, then `apply_fix1.sh`.
+4. The V@269 driver package is not in the source tree because it holds Qualcomm binaries. Build it with [`rom/v2/tools/mkdrv.sh`](rom/v2/tools/mkdrv.sh), or remove `T813GfxDriver` from `msm8976.mk`.
+5. `breakfast gts210vewifi && m bacon`. A full build took about 1.5–2 hours on 22 threads, with 28 GB RAM for Linux.
+6. Kernel: branch [`t813-performance`](https://github.com/ttabouch12/android_kernel_samsung_msm8976/tree/t813-performance), GCC 4.9, config `t813_perf_defconfig`. The same changes as small separate patches are in [`kernel/v2/patches`](kernel/v2/patches).
+
+The scripts come from one build machine, so paths in them need adjusting.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `kernel/patches/` | Kernel patch scripts (applied by `kernel/scripts/build6.sh`) |
-| `kernel/dt-overclock/` | Device-tree override (CPU/GPU OPP + voltage tables) |
-| `kernel/scripts/` | Docker build image, kernel build + boot image packing (`mk6.sh` = kernel + ROM ramdisk) |
-| `rom/` | LineageOS 21 build recipe and patch scripts (`ob.sh` → opt, Wi-Fi, ART gates, RFS, debugfs, build) |
-| `magisk/t813tune/` | Magisk module v12e (source) |
-| `magisk/t813tune-v10/` | Magisk module v10 (legacy setup) |
-| `magisk/t813tune-v13-legacy/` | Magisk module v13-legacy (legacy setup: v11 + aotd fix, 80 Â°C thermal release, sched_boost at rest 0) |
-| `magisk/t813tune-v11/` | Magisk module v11 (legacy setup: Wi-Fi delayed-ACK, stream mode, Lite display, KTweak subset) |
-| `apps/litetile/` | Lite display Quick Settings tile (Java, built with plain SDK tools: `build.ps1`) |
-| `tools/debloat.sh` | Disable/restore unused system apps |
-| `tools/bench/` | Measurement scripts: real-tap launch → first video frame, hot start, comments sheet, scroll jank |
-| `tools/flash/` | TWRP flash / dirty-flash / APK backup & restore helpers (Windows PowerShell + adb) |
-
-Scripts were written for one build machine (Windows + WSL2 + Docker); paths inside them may need adjusting.
-
-### Magisk module t813tune v12e
-
-- **memd:** learns which apps you open, keeps the top 5 (last 14 days) resident, trims other cached apps when RAM is low,
-  raises audio/video/decoder thread priority of the foreground app.
-- **aotd:** keeps every app compiled (`speed`; big apps `speed-profile` + app image, recompiled when the profile grows),
-  compiles new installs within 60 s, honours per-app winners from **abtune** (cold-start A/B of both filters).
-- **boostd:** all CPU/GPU/DDR to max for 4 s on every app launch, mild floors while the screen is on, preloads the top
-  apps' code into page cache on screen-on.
-- **thermald + te.conf:** thermal-engine with 80 °C release; **tune.sh:** HMP scheduler placement, zram, I/O, network, input boost.
-- **exer.sh:** walks an app's screens so its profile covers (almost) every path; **lowres.sh:** optional 1536×1152 render mode.
-
-### Compiler filter A/B (cold start, `am start -W`, avg of 3, measured on-device by `abtune.sh`)
-
-| App | `speed` | `speed-profile` + app image | Kept |
-|---|---|---|---|
-| TikTok | 2419 ms | **1749 ms** (−28 %) | speed-profile |
-| YouTube (Morphe) | 2165 ms | **1502 ms** (−31 %) | speed-profile |
-| YouTube Music | 1916 ms | **1730 ms** | speed-profile |
-| Aurora Store | 960 ms | **814 ms** | speed-profile |
-| Chrome | 783 ms | 764 ms | speed-profile |
-| Magisk / Orion / Ampere | ≈ equal | ≈ equal | speed |
-
-Big apps launch ~30 % faster profile-guided (app image + far smaller odex on slow eMMC); small apps don't care.
-
-## Known limitations
-
-- **Camera does not work** (disabled in the device tree: legacy HAL1 camera blobs; Android 11+ removed HAL1 support).
-- `screencap` fails (`gralloc-mapper is missing`) — old graphics mapper HAL; does not affect performance.
-- TikTok's own UI thread is the remaining limit when opening heavy sheets (comments); the A72 cluster reaches 90 °C after
-  ~40 s of continuous scrolling.
+| `rom/v2/` | v2.0 ROM patches, camera and driver scripts |
+| `kernel/v2/` | v2.0 kernel patches, config, device-tree override, build scripts |
+| `magisk/t813tune-v15/` | Optional module, source |
+| `rom/`, `kernel/`, `magisk/` (other folders) | v1.0 and the legacy releases |
+| `tools/`, `apps/` | Benchmarks, flashing helpers, Lite display tile |
+| [`docs/HISTORY.md`](docs/HISTORY.md) | The old README: v1.0, legacy setups, older findings |
 
 ## Credits
 
-- [@retiredtab](https://github.com/retiredtab) — LineageOS 18.1–21 for the Tab S2 family: device trees, manifests, monthly patches
-  ([LineageOS-build-manifests](https://github.com/retiredtab/LineageOS-build-manifests), [gts210vewifi](https://github.com/retiredtab/gts210vewifi),
-  [msm8976-common](https://github.com/retiredtab/msm8976-common), [proprietary_vendor_samsung_msm8976](https://github.com/retiredtab/proprietary_vendor_samsung_msm8976))
-- [@syphyr](https://github.com/syphyr) (Deltadroid) — [android_kernel_samsung_msm8976](https://github.com/syphyr/android_kernel_samsung_msm8976)
-- [@lpedia](https://github.com/lpedia) — Tab S2 LineageOS builds and testing
-- [@LineageOS](https://github.com/LineageOS) and the LineageOS-UL (unofficial legacy) project — ROM base
-- [@topjohnwu](https://github.com/topjohnwu) — [Magisk](https://github.com/topjohnwu/Magisk)
-- [@dvdhrm](https://github.com/dvdhrm) (David Rheinsberg/Herrmann) — memfd and file sealing (Linux 3.17)
-- [@joelagnel](https://github.com/joelagnel) (Joel Fernandes) — `F_SEAL_FUTURE_WRITE` (Linux 5.1)
-- [@minlexx](https://github.com/minlexx) (Alexey Minnekhanov) — postmarketOS memfd backport for an older Samsung kernel, used as reference
-- [@k-laus](https://github.com/k-laus) — original postmarketOS port of this tablet
-- [@TeamWin](https://github.com/TeamWin) — TWRP · [@LawnchairLauncher](https://github.com/LawnchairLauncher) — Lawnchair
-- [microG](https://microg.org), Perfetto/trace_processor, the msm8956-mainline community
-- Sultan Alsawaf (kerneltoast) — the "boost on zygote fork" idea; Google's iorap/app-image work and the Paralfetch (FAST'23) paper for the I/O analysis
-- Built with help from Claude (Anthropic) and a local LLM (llama.cpp)
+- [@retiredtab](https://github.com/retiredtab): device trees, manifests and monthly patches for the Tab S2 family
+- [@syphyr](https://github.com/syphyr) (Deltadroid): the kernel this is based on
+- [@helenkwok](https://github.com/helenkwok): the Tab S2 camera port this one started from
+- [@yassinely6](https://github.com/yassinely6): fingerprint and hardware gatekeeper setup for `msm8976-common`
+- [@tomtombombadil](https://github.com/tomtombombadil): fingerprint notes for the SM-T713
+- [@jmpfbmx](https://github.com/jmpfbmx): fine-grained binder for MSM8976
+- [LineageOS](https://github.com/LineageOS), [@topjohnwu](https://github.com/topjohnwu) (Magisk), [TeamWin](https://github.com/TeamWin) (TWRP)
+- Everyone credited in [`docs/HISTORY.md`](docs/HISTORY.md)
 
-## Disclaimer
+## Licence and disclaimer
 
-Overclocking, custom kernels and thermal changes can damage hardware or data. The thermal trip points are unchanged from the
-stock configuration, but you use this at your own risk. Keep a TWRP backup and the stock boot image.
+Kernel code is GPL-2.0. Changes to Android projects keep the licence of each project. The ROM contains Samsung and Qualcomm binaries that belong to their owners.
 
-## ☕ Support
+This ROM overclocks the CPU and GPU. You use it at your own risk: keep a backup.
 
-This project is free and always will be. If it saved you time, or gave an old device a second life,
-you can buy me a coffee. It's completely optional: stars, bug reports and pull requests help just as much.
-
-<a href="https://ko-fi.com/ttabouch12"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="36"></a>
+If it saved you time, you can [buy me a coffee](https://ko-fi.com/ttabouch12). Bug reports and pull requests help just as much.

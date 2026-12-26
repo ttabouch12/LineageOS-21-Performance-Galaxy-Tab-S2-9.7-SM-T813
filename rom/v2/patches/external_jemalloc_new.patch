@@ -1,0 +1,21 @@
+diff --git a/Android.bp b/Android.bp
+index 0c31f7e..0aead9d 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -95,10 +95,12 @@ android_common_cflags = [
+     // Default some parameters to small values to minimize PSS.
+     // These parameters will be overridden by android_product_variables
+     // for non-svelte configs.
+-    "-DANDROID_NUM_ARENAS=1",
+-    // This value cannot go below 2.
+-    "-DANDROID_TCACHE_NSLOTS_SMALL_MAX=2",
+-    "-DANDROID_TCACHE_NSLOTS_LARGE=1",
++    // T813TUNE: svelte would mean 1 arena and no thread cache (slow with 8 cores); use the normal fast values
++    "-DANDROID_ENABLE_TCACHE",
++    "-DANDROID_LG_TCACHE_MAXCLASS_DEFAULT=16",
++    "-DANDROID_NUM_ARENAS=2",
++    "-DANDROID_TCACHE_NSLOTS_SMALL_MAX=8",
++    "-DANDROID_TCACHE_NSLOTS_LARGE=16",
+ ]
+ 
+ android_product_variables = {

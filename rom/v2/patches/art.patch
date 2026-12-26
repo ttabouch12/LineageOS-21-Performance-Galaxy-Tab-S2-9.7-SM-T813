@@ -1,0 +1,26 @@
+diff --git a/libartbase/base/memfd.cc b/libartbase/base/memfd.cc
+index 58b3e1c..b4bd456 100644
+--- a/libartbase/base/memfd.cc
++++ b/libartbase/base/memfd.cc
+@@ -57,7 +57,7 @@ int memfd_create(const char* name, unsigned int flags) {
+   // Check kernel version supports memfd_create(). Some older kernels segfault executing
+   // memfd_create() rather than returning ENOSYS (b/116769556).
+   static constexpr int kRequiredMajor = 3;
+-  static constexpr int kRequiredMinor = 17;
++  static constexpr int kRequiredMinor = 10;  // T813TUNE: 3.10 + memfd backport
+   struct utsname uts;
+   int major, minor;
+   if (uname(&uts) != 0 ||
+diff --git a/libartbase/base/utils.cc b/libartbase/base/utils.cc
+index bc359db..3ce00c4 100644
+--- a/libartbase/base/utils.cc
++++ b/libartbase/base/utils.cc
+@@ -184,7 +184,7 @@ bool CacheOperationsMaySegFault() {
+   //
+   // This behaviour means we should avoid the dual view JIT on the device. This is just
+   // an issue when running tests on devices that have an old kernel.
+-  return !IsKernelVersionAtLeast(3, 12);
++  return !IsKernelVersionAtLeast(3, 10);  // T813TUNE: kernel has db6f41063 (ESR_EL1_CM)
+ #else
+   return false;
+ #endif

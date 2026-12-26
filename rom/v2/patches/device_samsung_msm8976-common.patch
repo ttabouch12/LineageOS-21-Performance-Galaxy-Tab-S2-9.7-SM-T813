@@ -1,0 +1,674 @@
+diff --git a/Android.mk b/Android.mk
+index 3410b54..1c7e4e7 100644
+--- a/Android.mk
++++ b/Android.mk
+@@ -31,22 +31,22 @@ include $(call all-makefiles-under,$(LOCAL_PATH))
+ 
+ include $(CLEAR_VARS)
+ 
+-RFS_MSM_ADSP_SYMLINKS := $(TARGET_OUT)/rfs/msm/adsp/
++RFS_MSM_ADSP_SYMLINKS := $(TARGET_OUT)/rfs/msm/adsp
+ $(RFS_MSM_ADSP_SYMLINKS): $(LOCAL_INSTALLED_MODULE)
+ 	@echo "Creating RFS MSM ADSP folder structure: $@"
+ 	@rm -rf $@
+-	@mkdir -p $(dir $@)/readonly
++	@mkdir -p $@/readonly
+ 	$(hide) ln -sf /data/tombstones/lpass $@/ramdumps
+ 	$(hide) ln -sf /persist/rfs/msm/adsp $@/readwrite
+ 	$(hide) ln -sf /persist/rfs/shared $@/shared
+ 	$(hide) ln -sf /persist/hlos_rfs/shared $@/hlos
+ 	$(hide) ln -sf /firmware $@/readonly/firmware
+ 
+-RFS_MSM_MPSS_SYMLINKS := $(TARGET_OUT)/rfs/msm/mpss/
++RFS_MSM_MPSS_SYMLINKS := $(TARGET_OUT)/rfs/msm/mpss
+ $(RFS_MSM_MPSS_SYMLINKS): $(LOCAL_INSTALLED_MODULE)
+ 	@echo "Creating RFS MSM MPSS folder structure: $@"
+ 	@rm -rf $@
+-	@mkdir -p $(dir $@)/readonly
++	@mkdir -p $@/readonly
+ 	$(hide) ln -sf /data/tombstones/modem $@/ramdumps
+ 	$(hide) ln -sf /persist/rfs/msm/mpss $@/readwrite
+ 	$(hide) ln -sf /persist/rfs/shared $@/shared
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index b4f5ae6..041ee7c 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -30,14 +30,14 @@ TARGET_ARCH := arm64
+ TARGET_ARCH_VARIANT := armv8-a
+ TARGET_CPU_ABI := arm64-v8a
+ TARGET_CPU_ABI2 :=
+-TARGET_CPU_VARIANT := generic
++TARGET_CPU_VARIANT := cortex-a72
+ TARGET_CPU_VARIANT_RUNTIME := cortex-a53
+ 
+ TARGET_2ND_ARCH := arm
+ TARGET_2ND_ARCH_VARIANT := armv8-a
+ TARGET_2ND_CPU_ABI := armeabi-v7a
+ TARGET_2ND_CPU_ABI2 := armeabi
+-TARGET_2ND_CPU_VARIANT := generic
++TARGET_2ND_CPU_VARIANT := cortex-a72
+ TARGET_2ND_CPU_VARIANT_RUNTIME := cortex-a53
+ 
+ TARGET_BOARD_PLATFORM := msm8952
+@@ -55,7 +55,7 @@ BUILD_BROKEN_USES_BUILD_COPY_HEADERS := true
+ 
+ # Kernel
+ BOARD_KERNEL_BASE := 0x80000000
+-BOARD_KERNEL_CMDLINE := console=null androidboot.hardware=qcom androidboot.wificountrycode=00 msm_rtb.filter=0x237 ehci-hcd.park=3 androidboot.bootdevice=7824900.sdhci lpm_levels.sleep_disabled=1 earlyprintk
++BOARD_KERNEL_CMDLINE := console=null androidboot.hardware=qcom androidboot.wificountrycode=00 msm_rtb.filter=0x237 ehci-hcd.park=3 androidboot.bootdevice=7824900.sdhci lpm_levels.sleep_disabled=1 earlyprintk zswap.enabled=0
+ # BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive
+ BOARD_KERNEL_IMAGE_NAME := Image.gz
+ BOARD_KERNEL_PAGESIZE := 2048
+@@ -126,7 +126,7 @@ ifeq ($(HOST_OS),linux)
+     endif
+   endif
+ endif
+-WITH_DEXPREOPT_BOOT_IMG_AND_SYSTEM_SERVER_ONLY ?= true
++WITH_DEXPREOPT_BOOT_IMG_AND_SYSTEM_SERVER_ONLY := false
+ 
+ # Flatten Apex disabled starting with Android 14
+ # However, it doesn't seem to work, so LineageOS-UL hardcoded it at
+@@ -248,3 +248,9 @@ WIFI_DRIVER_FW_PATH_STA := "sta"
+ WIFI_DRIVER_FW_PATH_P2P := "p2p"
+ WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
+ WPA_SUPPLICANT_VERSION := VER_0_8_X
++
++# T813TUNE: export WLAN device to Soong (A14 libwifi-hal-qcom wrapper)
++$(call soong_config_set,wifi,board_wlan_device,$(BOARD_WLAN_DEVICE))
++
++# T813TUNE: jemalloc instead of Scudo (3 GB RAM, faster small allocations)
++MALLOC_SVELTE := true
+diff --git a/T813BiometricOverlay/Android.bp b/T813BiometricOverlay/Android.bp
+new file mode 100644
+index 0000000..aaf7c0d
+--- /dev/null
++++ b/T813BiometricOverlay/Android.bp
+@@ -0,0 +1,5 @@
++runtime_resource_overlay {
++    name: "T813BiometricOverlay",
++    soc_specific: true,
++    sdk_version: "current",
++}
+diff --git a/T813BiometricOverlay/AndroidManifest.xml b/T813BiometricOverlay/AndroidManifest.xml
+new file mode 100644
+index 0000000..7808426
+--- /dev/null
++++ b/T813BiometricOverlay/AndroidManifest.xml
+@@ -0,0 +1,3 @@
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tn.t813.biometric.overlay">
++    <overlay android:targetPackage="android" android:isStatic="true" android:priority="50"/>
++</manifest>
+diff --git a/T813BiometricOverlay/res/values/config.xml b/T813BiometricOverlay/res/values/config.xml
+new file mode 100644
+index 0000000..cf01b63
+--- /dev/null
++++ b/T813BiometricOverlay/res/values/config.xml
+@@ -0,0 +1,5 @@
++<resources>
++    <string-array name="config_biometric_sensors" translatable="false">
++        <item>0:2:15</item>
++    </string-array>
++</resources>
+diff --git a/T813GfxDriver/Android.bp b/T813GfxDriver/Android.bp
+new file mode 100644
+index 0000000..943b45d
+--- /dev/null
++++ b/T813GfxDriver/Android.bp
+@@ -0,0 +1,7 @@
++android_app_import {
++    name: "T813GfxDriver",
++    apk: "T813GfxDriver.apk",
++    presigned: true,
++    preprocessed: true,
++    dex_preopt: { enabled: false },
++}
+diff --git a/audio/audio_effects.xml b/audio/audio_effects.xml
+index b75183d..9bce02a 100644
+--- a/audio/audio_effects.xml
++++ b/audio/audio_effects.xml
+@@ -11,6 +11,7 @@
+         <library name="downmix" path="libdownmix.so"/>
+         <library name="loudness_enhancer" path="libldnhncr.so"/>
+         <library name="proxy" path="libeffectproxy.so"/>
++        <library name="t813spk" path="libt813spk.so"/>
+         <library name="offload_bundle" path="libqcompostprocbundle.so"/>
+         <library name="audio_pre_processing" path="libqcomvoiceprocessing.so"/>
+     </libraries>
+@@ -52,7 +53,13 @@
+         <effect name="loudness_enhancer" library="loudness_enhancer" uuid="fa415329-2034-4bea-b5dc-5b381c8d1e2c"/>
+         <effect name="aec" library="audio_pre_processing" uuid="0f8d0d2a-59e5-45fe-b6e4-248c8a799109"/>
+         <effect name="ns" library="audio_pre_processing" uuid="1d97bb0b-9e2f-4403-9ae3-58c2554306f8"/>
++        <effect name="t813spk" library="t813spk" uuid="7a1c0002-8130-4a13-9f01-743831337370"/>
+     </effects>
++    <postprocess>
++        <stream type="music">
++            <apply effect="t813spk"/>
++        </stream>
++    </postprocess>
+     <preprocess>
+         <stream type="voice_communication">
+             <apply effect="aec"/>
+diff --git a/camera/Android.mk b/camera/Android.mk
+new file mode 100644
+index 0000000..f73b782
+--- /dev/null
++++ b/camera/Android.mk
+@@ -0,0 +1,18 @@
++# T813TUNE: symbols Samsung's camera HAL needs and Android 14 no longer has.
++# The HAL1 wrapper (CameraWrapper.cpp) is not built: see Android.mk.old
++LOCAL_PATH := $(call my-dir)
++
++include $(CLEAR_VARS)
++
++LOCAL_SRC_FILES := \
++    CameraParameters.cpp \
++    Fence.cpp
++
++LOCAL_SHARED_LIBRARIES := libsync
++
++LOCAL_MODULE := libshims_camera
++LOCAL_MODULE_CLASS := SHARED_LIBRARIES
++LOCAL_MODULE_TAGS := optional
++
++LOCAL_32_BIT_ONLY := true
++include $(BUILD_SHARED_LIBRARY)
+diff --git a/camera/Fence.cpp b/camera/Fence.cpp
+index 46524dd..9671d0a 100644
+--- a/camera/Fence.cpp
++++ b/camera/Fence.cpp
+@@ -14,4 +14,49 @@
+  * limitations under the License.
+  */
+ 
+-extern "C" void _ZN7android5FenceD1Ev() { }
++/*
++ * T813TUNE: Android 7's android::Fence for Samsung's camera HAL.
++ *
++ * The HAL allocates Fence itself (8 bytes: reference count, fd) and has sp<Fence> inlined (count at offset 0).
++ * Android 14's Fence has a vtable in front and is 12 bytes: its constructor wrote the fd over the next heap block
++ * (GraphicBufferMapper::mMapper -> provider SIGSEGV), and the count was never found, so every fence fd leaked.
++ *
++ * The class is called F3nce and the HAL's three imports are renamed to match (same length). It must not be called
++ * Fence: libgui is loaded together with the HAL and would pick up these symbols instead of libui's.
++ */
++
++#include <errno.h>
++#include <stdint.h>
++#include <unistd.h>
++
++#include <android/sync.h>
++
++extern "C" int sync_wait(int fd, int timeout);
++
++namespace android {
++
++class F3nce {
++public:
++    explicit F3nce(int fenceFd);
++    ~F3nce();
++    int32_t wait(int timeout);
++
++private:
++    volatile int32_t mCount;  // changed by the HAL's inlined sp<Fence>
++    int mFenceFd;
++};
++
++static_assert(sizeof(F3nce) == 8, "must match the HAL's operator new(8)");
++
++F3nce::F3nce(int fenceFd) : mCount(0), mFenceFd(fenceFd) {}
++
++F3nce::~F3nce() {
++    if (mFenceFd != -1) close(mFenceFd);
++}
++
++int32_t F3nce::wait(int timeout) {
++    if (mFenceFd == -1) return 0;
++    return sync_wait(mFenceFd, timeout) < 0 ? -errno : 0;
++}
++
++}  // namespace android
+\ No newline at end of file
+diff --git a/configs/media_profiles_V1_0.xml b/configs/media_profiles_V1_0.xml
+index 756cfd7..c132f8d 100644
+--- a/configs/media_profiles_V1_0.xml
++++ b/configs/media_profiles_V1_0.xml
+@@ -21,6 +21,7 @@
+ <MediaSettings>
+     <!-- Each camcorder profile defines a set of predefined configuration parameters -->
+     <!-- Back Camera -->
++    <!-- T813TUNE: "high" is 1080p, 2160p entries removed (sensor is 3264x2448) -->
+     <CamcorderProfiles cameraId="0">
+ 
+     <EncoderProfile quality="low" fileFormat="3gp" duration="30">
+@@ -38,9 +39,9 @@
+ 
+     <EncoderProfile quality="high" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
++             bitRate="20000000"
++             width="1920"
++             height="1080"
+              frameRate="30" />
+ 
+       <Audio codec="aac"
+@@ -143,9 +144,9 @@
+ 
+     <EncoderProfile quality="timelapsehigh" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
++             bitRate="20000000"
++             width="1920"
++             height="1080"
+              frameRate="30" />
+ 
+       <!-- audio setting is ignored -->
+@@ -240,34 +241,6 @@
+              channels="2" />
+     </EncoderProfile>
+ 
+-    <EncoderProfile quality="timelapse2160p" fileFormat="mp4" duration="30">
+-      <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
+-             frameRate="30" />
+-
+-      <!-- audio setting is ignored -->
+-      <Audio codec="aac"
+-             bitRate="156000"
+-             sampleRate="48000"
+-             channels="2" />
+-    </EncoderProfile>
+-
+-    <EncoderProfile quality="timelapse2160p" fileFormat="mp4" duration="30">
+-      <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
+-             frameRate="30" />
+-
+-      <!-- audio setting is ignored -->
+-      <Audio codec="aac"
+-             bitRate="156000"
+-             sampleRate="48000"
+-             channels="2" />
+-    </EncoderProfile>
+-
+         <ImageEncoding quality="95" />
+         <ImageEncoding quality="80" />
+         <ImageEncoding quality="70" />
+@@ -397,9 +370,9 @@
+ 
+     <EncoderProfile quality="timelapsehigh" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
++             bitRate="20000000"
++             width="1920"
++             height="1080"
+              frameRate="30" />
+ 
+       <!-- audio setting is ignored -->
+@@ -493,20 +466,6 @@
+              channels="2" />
+     </EncoderProfile>
+ 
+-    <EncoderProfile quality="timelapse2160p" fileFormat="mp4" duration="30">
+-      <Video codec="h264"
+-             bitRate="42000000"
+-             width="3840"
+-             height="2160"
+-             frameRate="30" />
+-
+-      <!-- audio setting is ignored -->
+-      <Audio codec="aac"
+-             bitRate="156000"
+-             sampleRate="48000"
+-             channels="2" />
+-    </EncoderProfile>
+-
+         <ImageEncoding quality="95" />
+         <ImageEncoding quality="80" />
+         <ImageEncoding quality="70" />
+diff --git a/manifest.xml b/manifest.xml
+index f7ee3ad..4f74f45 100644
+--- a/manifest.xml
++++ b/manifest.xml
+@@ -57,7 +57,8 @@
+     </hal>
+     <hal format="hidl">
+         <name>android.hardware.camera.provider</name>
+-        <transport arch="32+64">passthrough</transport>
++        <!-- T813TUNE: was passthrough -->
++        <transport>hwbinder</transport>
+         <version>2.4</version>
+         <interface>
+             <name>ICameraProvider</name>
+@@ -176,4 +177,13 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
++    <hal format="hidl">
++        <name>android.hardware.gatekeeper</name>
++        <transport>hwbinder</transport>
++        <version>1.0</version>
++        <interface>
++            <name>IGatekeeper</name>
++            <instance>default</instance>
++        </interface>
++    </hal>
+ </manifest>
+diff --git a/msm8976.mk b/msm8976.mk
+index 18c82a2..ce4df0a 100644
+--- a/msm8976.mk
++++ b/msm8976.mk
+@@ -124,13 +124,12 @@ PRODUCT_PACKAGES += \
+     libbt-vendor
+ 
+ # Camera
+-#PRODUCT_PACKAGES += \
+-#    android.hardware.camera.provider@2.4-impl \
+-#    camera.device@1.0-impl \
+-#    camera.msm8952 \
+-#    libshims_camera
+-
+-PRODUCT_NO_CAMERA := true
++# T813TUNE: HAL3 through the 32-bit binderized provider. vendor/lib/hw/camera.msm8952.so is Samsung's HAL itself
++# (patched copy, see vendor/samsung/msm8976-common), not the old HAL1 wrapper. PRODUCT_NO_CAMERA removed -> Aperture
++PRODUCT_PACKAGES += \
++    android.hardware.camera.provider@2.4-impl:32 \
++    android.hardware.camera.provider@2.4-service \
++    libshims_camera
+ 
+ # Configstore
+ PRODUCT_PACKAGES += \
+@@ -158,7 +157,8 @@ PRODUCT_PACKAGES += \
+ 
+ # Gatekeeper HAL
+ PRODUCT_PACKAGES += \
+-    android.hardware.gatekeeper@1.0-service.software
++    android.hardware.gatekeeper@1.0-impl \
++    android.hardware.gatekeeper@1.0-service
+ 
+ # GNSS HAL
+ PRODUCT_PACKAGES += \
+@@ -322,3 +322,23 @@ PRODUCT_PACKAGES += \
+ PRODUCT_COPY_FILES += \
+     $(LOCAL_PATH)/wifi/p2p_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/p2p_supplicant_overlay.conf \
+     $(LOCAL_PATH)/wifi/wpa_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/wpa_supplicant_overlay.conf
++
++# --- T813TUNE optimizations ---
++# JIT profiles (ROM lacked it -> no profile-guided compilation for any app)
++PRODUCT_PRODUCT_PROPERTIES += dalvik.vm.usejitprofiles=true
++# Precompile UI-critical apps fully (launcher could not be compiled at runtime)
++PRODUCT_DEXPREOPT_SPEED_APPS += SystemUI TrebuchetQuickStep Settings LatinIME
++PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed
++PRODUCT_ALWAYS_PREOPT_EXTRACTED_APK := true
++DONT_DEXPREOPT_PREBUILTS := false
++
++# T813TUNE fingerprint
++PRODUCT_PACKAGES += \
++    android.hardware.biometrics.fingerprint@2.3-service.samsung \
++    T813BiometricOverlay
++
++# T813TUNE: speaker correction, newer Adreno driver (V@269) for opted-in apps only
++PRODUCT_PACKAGES += \
++    libt813spk \
++    T813GfxDriver
++PRODUCT_VENDOR_PROPERTIES += ro.gfx.driver.0=tn.t813.gfxdriver
+diff --git a/overlay-lineage/lineage-sdk/lineage/res/res/values/config.xml b/overlay-lineage/lineage-sdk/lineage/res/res/values/config.xml
+index 9d7e1a0..2e5b02d 100644
+--- a/overlay-lineage/lineage-sdk/lineage/res/res/values/config.xml
++++ b/overlay-lineage/lineage-sdk/lineage/res/res/values/config.xml
+@@ -106,4 +106,6 @@
+     -->
+     <integer name="config_deviceSupportsButtonBrightnessControl">1</integer>
+ 
++    <!-- T813TUNE: Samsung HAL never answers an empty enumerate() -->
++    <bool name="config_cleanupUnusedFingerprints">false</bool>
+ </resources>
+diff --git a/rootdir/etc/init.qcom.rc b/rootdir/etc/init.qcom.rc
+index 97cbe17..334adf9 100644
+--- a/rootdir/etc/init.qcom.rc
++++ b/rootdir/etc/init.qcom.rc
+@@ -1340,6 +1340,9 @@ on post-fs-data
+     # Fingerprint
+     mkdir /dev/validity 0770 system system
+     mkdir /data/validity 0770 system system
++    mkdir /data/biometrics 0770 system system
++    mkdir /data/biometrics/fp 0700 system system
++    mkdir /data/biometrics/fp/User_0 0700 system system
+ 
+     chmod 0660 /dev/vfsspi
+     chown system system /dev/vfsspi
+diff --git a/rootdir/etc/ueventd.qcom.rc b/rootdir/etc/ueventd.qcom.rc
+index a36e539..4adfa70 100644
+--- a/rootdir/etc/ueventd.qcom.rc
++++ b/rootdir/etc/ueventd.qcom.rc
+@@ -1,3 +1,4 @@
++parallel_restorecon enabled
+ # Copyright (c) 2012-2015, The Linux Foundation. All rights reserved.
+ #
+ # Redistribution and use in source and binary forms, with or without
+diff --git a/sepolicy/cameraserver.te b/sepolicy/cameraserver.te
+index 680d4ce..c686682 100644
+--- a/sepolicy/cameraserver.te
++++ b/sepolicy/cameraserver.te
+@@ -2,5 +2,6 @@
+ allow cameraserver default_android_service:service_manager find;
+ allow cameraserver sysfs_camera:dir search;
+ allow cameraserver sysfs_camera:file r_file_perms;
+-allow cameraserver vendor_file:file r_file_perms;
++# T813TUNE: loads the gralloc mapper in-process
++allow cameraserver vendor_file:file { r_file_perms execute };
+ 
+diff --git a/sepolicy/file_contexts b/sepolicy/file_contexts
+index f91a71f..adea7d7 100644
+--- a/sepolicy/file_contexts
++++ b/sepolicy/file_contexts
+@@ -29,7 +29,7 @@
+ # Fingerprint
+ /dev/vfsspi                                                     u:object_r:vfsspi_device:s0
+ /data/biometrics(/.*)?                                          u:object_r:biometrics_data_file:s0
+-/(vendor|system/vendor)/bin/hw/vendor\.samsung\.hardware\.biometrics\.fingerprint@2\.1-service\.samsung u:object_r:hal_fingerprint_default_exec:s0
++/(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint@2\.3-service\.samsung u:object_r:hal_fingerprint_default_exec:s0
+ 
+ # Gatekeeper
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.gatekeeper@1\.0-service\.software      u:object_r:hal_gatekeeper_default_exec:s0
+@@ -69,3 +69,10 @@
+ 
+ # Uncrypt
+ /dev/block/platform/soc\.0/7824900\.sdhci/by-name/fota          u:object_r:misc_block_device:s0
++
++# T813TUNE: these libs are loaded inside app processes; without the label only zygote children that preloaded them work
++/(vendor|system/vendor)/lib(64)?/hw/gralloc\.msm8952\.so      u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib(64)?/libmemalloc\.so              u:object_r:same_process_hal_file:s0
++# T813TUNE: same for cameraserver (camera buffers are mapped through gralloc)
++/(vendor|system/vendor)/lib(64)?/libbinder\.so                u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib(64)?/libui\.so                    u:object_r:same_process_hal_file:s0
+diff --git a/sepolicy/hal_gatekeeper_default.te b/sepolicy/hal_gatekeeper_default.te
+new file mode 100644
+index 0000000..cdc079e
+--- /dev/null
++++ b/sepolicy/hal_gatekeeper_default.te
+@@ -0,0 +1,4 @@
++allow hal_gatekeeper_default tee_device:chr_file rw_file_perms;
++allow hal_gatekeeper_default ion_device:chr_file r_file_perms;
++r_dir_file(hal_gatekeeper_default, firmware_file)
++get_prop(hal_gatekeeper_default, system_prop)
+diff --git a/sepolicy/mediaswcodec.te b/sepolicy/mediaswcodec.te
+index eb9b099..9972ba9 100644
+--- a/sepolicy/mediaswcodec.te
++++ b/sepolicy/mediaswcodec.te
+@@ -1,2 +1,3 @@
+ #============= mediaswcodec ==============
+-allow mediaswcodec vendor_file:file r_file_perms;
++# T813TUNE: software decoders (AV1...) load gralloc in-process; read-only made every software-decoded video fail
++allow mediaswcodec vendor_file:file rx_file_perms;
+diff --git a/system.prop b/system.prop
+index 11a1514..0cdacbf 100644
+--- a/system.prop
++++ b/system.prop
+@@ -35,6 +35,8 @@ vendor.qcom.bluetooth.soc=rome
+ 
+ # Camera
+ media.camera.ts.monotonic=1
++# T813TUNE: Android 14 has no HAL1 support
++persist.camera.HAL3.enabled=1
+ 
+ # Dex2oat threads for faster app installation
+ ro.sys.fw.dex2oat_thread_count=4
+@@ -53,7 +55,7 @@ ro.sf.lcd_density=320
+ debug.sf.latch_unsignaled=1
+ debug.sf.enable_gl_backpressure=1
+ debug.sf.latch_unsignaled=1
+-debug.hwui.profile=true
++debug.hwui.profile=false
+ ro.hardware.egl=adreno
+ 
+ # Graphics
+diff --git a/t813spk/Android.bp b/t813spk/Android.bp
+new file mode 100644
+index 0000000..2e1d188
+--- /dev/null
++++ b/t813spk/Android.bp
+@@ -0,0 +1,9 @@
++cc_library_shared {
++    name: "libt813spk",
++    vendor: true,
++    relative_install_path: "soundfx",
++    compile_multilib: "32",
++    srcs: ["t813spk.c"],
++    header_libs: ["libhardware_headers", "libaudio_system_headers"],
++    cflags: ["-O3", "-ffast-math", "-fvisibility=hidden", "-Wall", "-Wno-unused-parameter"],
++}
+diff --git a/t813spk/coef.h b/t813spk/coef.h
+new file mode 100755
+index 0000000..d402340
+--- /dev/null
++++ b/t813spk/coef.h
+@@ -0,0 +1,3 @@
++#define NM 4
++static const float CM[NM][5]={{0.986209885f,-1.97241977f,0.986209885f,-1.97222965f,0.97260989f},{1.00834482f,-1.95803323f,0.951199152f,-1.95803323f,0.959543968f},{1.02270409f,-1.76245564f,0.801924254f,-1.76245564f,0.824628343f},{0.779756125f,-0.851295365f,0.424157326f,-0.851295365f,0.203913451f}};
++static const float CB[4][5]={{0.995381997f,-1.99076399f,0.995381997f,-1.99074267f,0.990785314f},{0.000121875448f,0.000243750895f,0.000121875448f,-1.96852751f,0.969015012f},{0.982564751f,-1.9651295f,0.982564751f,-1.96482558f,0.965433422f},{0.00146030471f,0.00292060942f,0.00146030471f,-1.88901808f,0.894859302f}};
+diff --git a/t813spk/t813spk.c b/t813spk/t813spk.c
+new file mode 100755
+index 0000000..cebe15f
+--- /dev/null
++++ b/t813spk/t813spk.c
+@@ -0,0 +1,59 @@
++/* T813 speaker correction: EQ + bass harmonics + limiter. Only active on the built-in speaker at 48 kHz. */
++#include <stdlib.h>
++#include <string.h>
++#include <errno.h>
++#include <system/audio.h>
++#include <hardware/audio_effect.h>
++#include "coef.h"
++#define LA 48            /* 1 ms look-ahead */
++#define GAIN 0.84f       /* -1.5 dB: no make-up, the small speakers overload at full volume */
++#define BASS 0.30f
++#define CEIL 0.70f
++typedef struct { const struct effect_interface_s *itfe; effect_config_t cfg; int on, spk; float g; int p;
++  float m[2][NM][2], b[2][4][2], d[LA][2]; } ctx_t;
++static const effect_descriptor_t DESC = {
++  {0x7a1c0001,0x8130,0x4a13,0x9f01,{0x74,0x38,0x31,0x33,0x73,0x70}}, {0x7a1c0002,0x8130,0x4a13,0x9f01,{0x74,0x38,0x31,0x33,0x73,0x70}},
++  EFFECT_CONTROL_API_VERSION, EFFECT_FLAG_TYPE_INSERT|EFFECT_FLAG_INSERT_LAST|EFFECT_FLAG_DEVICE_IND, 10, 4, "T813 speaker", "ttabouch12" };
++static inline float bq(const float *c, float *s, float x){ float y=c[0]*x+s[0]; s[0]=c[1]*x-c[3]*y+s[1]; s[1]=c[2]*x-c[4]*y; return y; }
++static inline float ab(float x){ return x<0?-x:x; }
++static void rst(ctx_t *c){ memset(c->m,0,sizeof c->m); memset(c->b,0,sizeof c->b); memset(c->d,0,sizeof c->d); c->g=1; c->p=0; }
++static int32_t process(effect_handle_t h, audio_buffer_t *in, audio_buffer_t *out){
++  ctx_t *c=(ctx_t*)h; if(!c||!in||!out||!in->raw||!out->raw) return -EINVAL;
++  if(!c->on) return -ENODATA;
++  const float *I=in->f32; float *O=out->f32; size_t n=in->frameCount; int acc=c->cfg.outputCfg.accessMode==EFFECT_BUFFER_ACCESS_ACCUMULATE;
++  if(!c->spk||c->cfg.inputCfg.samplingRate!=48000){ for(size_t i=0;i<2*n;i++) O[i]=acc?O[i]+I[i]:I[i]; return 0; }
++  float g=c->g;
++  for(size_t i=0;i<n;i++){ float y[2],pk=0;
++    for(int k=0;k<2;k++){ float x=I[2*i+k]+1e-18f, v=x;
++      for(int j=0;j<NM;j++) v=bq(CM[j],c->m[k][j],v);
++      float b=bq(CB[1],c->b[k][1],bq(CB[0],c->b[k][0],x)); b=ab(b)+0.5f*(b>0?b:0);
++      b=bq(CB[3],c->b[k][3],bq(CB[2],c->b[k][2],b));
++      y[k]=GAIN*(v+BASS*2.0f*b); if(ab(y[k])>pk) pk=ab(y[k]); }
++    float t=pk>CEIL?CEIL/pk:1.0f; g = t<g ? g+(t-g)*0.12f : g+(t-g)*0.0002f;
++    for(int k=0;k<2;k++){ float o=c->d[c->p][k]*g; c->d[c->p][k]=y[k]; o=o>1?1:o<-1?-1:o; O[2*i+k]=acc?O[2*i+k]+o:o; }
++    if(++c->p==LA) c->p=0; }
++  c->g=g; return 0; }
++static int32_t command(effect_handle_t h,uint32_t cmd,uint32_t cs,void *cd,uint32_t *rs,void *rd){
++  ctx_t *c=(ctx_t*)h; if(!c) return -EINVAL;
++  switch(cmd){
++  case EFFECT_CMD_INIT: rst(c); break;
++  case EFFECT_CMD_SET_CONFIG: { if(!cd||cs!=sizeof(effect_config_t)) return -EINVAL; effect_config_t *e=cd;
++     int bad=e->inputCfg.channels!=AUDIO_CHANNEL_OUT_STEREO||e->outputCfg.channels!=AUDIO_CHANNEL_OUT_STEREO||e->inputCfg.format!=AUDIO_FORMAT_PCM_FLOAT||e->outputCfg.format!=AUDIO_FORMAT_PCM_FLOAT;
++     if(bad){ if(rd) *(int*)rd=-EINVAL; return 0; } c->cfg=*e; rst(c); break; }
++  case EFFECT_CMD_GET_CONFIG: if(!rd||!rs||*rs<sizeof(effect_config_t)) return -EINVAL; *(effect_config_t*)rd=c->cfg; return 0;
++  case EFFECT_CMD_RESET: rst(c); return 0;
++  case EFFECT_CMD_ENABLE: rst(c); c->on=1; break;
++  case EFFECT_CMD_DISABLE: c->on=0; break;
++  case EFFECT_CMD_SET_DEVICE: if(cd&&cs>=4) c->spk=(*(uint32_t*)cd==AUDIO_DEVICE_OUT_SPEAKER); return 0;
++  case EFFECT_CMD_SET_VOLUME: case EFFECT_CMD_SET_AUDIO_MODE: return 0;
++  case EFFECT_CMD_SET_PARAM: break;
++  default: return -EINVAL; }
++  if(rd&&rs&&*rs>=4) *(int*)rd=0; return 0; }
++static int32_t gdesc(effect_handle_t h,effect_descriptor_t *d){ if(!h||!d) return -EINVAL; *d=DESC; return 0; }
++static const struct effect_interface_s ITF={process,command,gdesc,NULL};
++static int32_t l_create(const effect_uuid_t *u,int32_t s,int32_t io,effect_handle_t *h){ (void)s;(void)io;
++  if(!u||!h) return -EINVAL; if(memcmp(u,&DESC.uuid,sizeof *u)) return -ENOENT; ctx_t *c=calloc(1,sizeof *c); if(!c) return -ENOMEM;
++  c->itfe=&ITF; c->spk=0; c->cfg.inputCfg.samplingRate=c->cfg.outputCfg.samplingRate=48000; c->cfg.inputCfg.channels=c->cfg.outputCfg.channels=AUDIO_CHANNEL_OUT_STEREO; c->cfg.inputCfg.format=c->cfg.outputCfg.format=AUDIO_FORMAT_PCM_FLOAT; c->cfg.outputCfg.accessMode=EFFECT_BUFFER_ACCESS_WRITE; c->cfg.inputCfg.mask=c->cfg.outputCfg.mask=EFFECT_CONFIG_ALL; rst(c); *h=(effect_handle_t)c; return 0; }
++static int32_t l_release(effect_handle_t h){ free((void*)h); return 0; }
++static int32_t l_desc(const effect_uuid_t *u,effect_descriptor_t *d){ if(!u||!d) return -EINVAL; if(memcmp(u,&DESC.uuid,sizeof *u)) return -ENOENT; *d=DESC; return 0; }
++__attribute__((visibility("default"))) audio_effect_library_t AUDIO_EFFECT_LIBRARY_INFO_SYM={ .tag=AUDIO_EFFECT_LIBRARY_TAG,.version=EFFECT_LIBRARY_API_VERSION,.name="T813 speaker",.implementor="ttabouch12",.create_effect=l_create,.release_effect=l_release,.get_descriptor=l_desc };
+diff --git a/wifi/WCNSS_qcom_cfg.ini b/wifi/WCNSS_qcom_cfg.ini
+index ece4bf7..8e8c6c4 100644
+--- a/wifi/WCNSS_qcom_cfg.ini
++++ b/wifi/WCNSS_qcom_cfg.ini
+@@ -4,7 +4,7 @@
+ 
+ 
+ # Enable IMPS or not
+-gEnableImps=1
++gEnableImps=0
+ 
+ # Enable/Disable Idle Scan
+ gEnableIdleScan=0
+@@ -22,7 +22,7 @@ gImpsModSleepTime=0
+ gDroppedPktDisconnectTh=1024
+ 
+ # Enable BMPS or not
+-gEnableBmps=1
++gEnableBmps=0
+ 
+ # Enable suspend or not
+ 
+@@ -405,8 +405,8 @@ gEnableRXLDPC=1
+ # Enable Tx beamforming in VHT20MHz
+ # Valid values are 0,1. If commented out, the default value is 0.
+ # 0=disable, 1=enable
+-gEnableTxBFin20MHz=0
+-gTxBFEnable=0
++gEnableTxBFin20MHz=1
++gTxBFEnable=1
+ 
+ # Enable Active mode offload
+ gEnableActiveModeOffload=1
+@@ -503,7 +503,7 @@ rxhandle=1
+ 
+ # Set RPS CPU MAP as 0xe for the 4 RX queues
+ # This allows use of CPU1-CPU3 but not CPU0 for 4 RX queues
+-rpsRxQueueCpuMapList=c
++rpsRxQueueCpuMapList=30
+ 
+ # Set Thermal Power limit
+ TxPower2g=20
+@@ -650,7 +650,7 @@ gEnableBusAutoSuspend=0
+ # 0 - disable
+ # 1 - enable
+ 
+-gRuntimePM=1
++gRuntimePM=0
+ # When gRuntimePM is disabled gRuntimeAutoTime won't take effect.
+ # The Time is in msec.
+ # 100 is min, 10000 is max, 500 is default.
