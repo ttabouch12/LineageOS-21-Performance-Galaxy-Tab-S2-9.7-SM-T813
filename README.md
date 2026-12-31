@@ -172,4 +172,10 @@ Kernel code is GPL-2.0. Changes to Android projects keep the licence of each pro
 
 This ROM overclocks the CPU and GPU. You use it at your own risk: keep a backup.
 
-If it saved you time, you can [buy me a coffee](https://ko-fi.com/ttabouch12). Bug reports and pull requests help just as much.
+If it saved you time, you can buy me a coffee. Bug reports and pull requests help just as much.
+
+<p>
+  <a href="https://ko-fi.com/ttabouch12"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="36"></a>
+  <a href="https://github.com/ttabouch12/simbridge/blob/main/docs/donate.md#binance"><img src="https://raw.githubusercontent.com/ttabouch12/simbridge/main/docs/images/donate/binance.svg" alt="Support me on Binance" height="36"></a>
+  <a href="https://github.com/ttabouch12/simbridge/blob/main/docs/donate.md#monero"><img src="https://raw.githubusercontent.com/ttabouch12/simbridge/main/docs/images/donate/monero.svg" alt="Support me with Monero" height="36"></a>
+</p>
